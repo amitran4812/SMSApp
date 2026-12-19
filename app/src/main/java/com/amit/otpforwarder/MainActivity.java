@@ -137,7 +137,7 @@ public class MainActivity extends BaseActivity {
         root.addView(banner);
 
         if (!archivedMode) {
-            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            android.widget.HorizontalScrollView hs = tabScroll = new android.widget.HorizontalScrollView(this);
             hs.setHorizontalScrollBarEnabled(false);
             hs.setFillViewport(true);
             LinearLayout tabs = new LinearLayout(this);
@@ -163,7 +163,7 @@ public class MainActivity extends BaseActivity {
             root.addView(txnPanel);
         }
 
-        FrameLayout frame = new FrameLayout(this);
+        PagerFrame frame = new PagerFrame(this);
         list = new SwipeListView(this);
         list.setDivider(null);
         list.setClipToPadding(false);
@@ -194,9 +194,21 @@ public class MainActivity extends BaseActivity {
         undoBar = new UndoBar(this, frame);
         if (fab != null) undoBar.hideWhileShown(fab);
         list.setSwipeListener(new SwipeListView.Listener() {
-            @Override public boolean canSwipe(int pos) { return archivedMode || tab != TAB_TXN; }
+            @Override public boolean canSwipe(int pos) { return archivedMode || (!swipeSwitchesTabs() && tab != TAB_TXN); }
             @Override public void onSwiped(int pos) { swipeDelete(pos); }
         });
+        frame.setPager(new PagerFrame.Listener() {
+            @Override public boolean canPage() { return !archivedMode && swipeSwitchesTabs(); }
+            @Override public void onPage(int dir) {
+                int next = tab + dir;
+                if (next < TAB_CHATS || next > TAB_SPAM) return;
+                buzz();
+                selectTab(next);
+                list.setTranslationX(dir * list.getWidth() * 0.25f);
+                list.setAlpha(0.4f);
+                list.animate().translationX(0).alpha(1f).setDuration(180).start();
+            }
+        }, list);
         root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
 
@@ -226,14 +238,29 @@ public class MainActivity extends BaseActivity {
         label.setGravity(Gravity.CENTER);
         label.setTextSize(14);
         label.setSingleLine();
-        label.setEllipsize(TextUtils.TruncateAt.END);
         label.setTypeface(null, Typeface.BOLD);
         label.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 12));
-        cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Full name, never cut with "...": the tab bar scrolls sideways if the names don't fit.
+        cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         line.setBackground(Ui.rounded(tabColor(which), Ui.dp(this, 2)));
         cell.addView(line, new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 3)));
-        cell.setOnClickListener(v -> selectTab(which));
+        cell.setOnClickListener(v -> { if (tab != which) buzz(); selectTab(which); });
+        tabCells[which] = cell;
         return cell;
+    }
+
+    private final View[] tabCells = new View[4];
+    private android.widget.HorizontalScrollView tabScroll;
+
+    /** Home-screen swipe: change tab (default) or delete the chat, chosen in Settings. */
+    private boolean swipeSwitchesTabs() { return !"delete".equals(Prefs.get(this).getString("home_swipe", "tabs")); }
+
+    /** Short vibration, like other apps give when you change tab. */
+    private void buzz() {
+        if (!Prefs.get(this).getBoolean("haptics", true)) return;
+        View v = getWindow().getDecorView();
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY,
+                android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
     }
 
     private int tabColor(int which) {
@@ -252,6 +279,9 @@ public class MainActivity extends BaseActivity {
             tabSpam.setTextColor(t == TAB_SPAM ? Ui.SPAM_ACCENT : Ui.subtext(this));
             tabSpamLine.setVisibility(t == TAB_SPAM ? View.VISIBLE : View.INVISIBLE);
             txnPanel.setVisibility(t == TAB_TXN ? View.VISIBLE : View.GONE);
+            View cell = tabCells[t];
+            if (cell != null && tabScroll != null) tabScroll.post(() ->
+                    tabScroll.smoothScrollTo(Math.max(0, cell.getLeft() - (tabScroll.getWidth() - cell.getWidth()) / 2), 0));
             fab.setVisibility(t == TAB_CHATS ? View.VISIBLE : View.GONE);
         }
         list.setAdapter(archivedMode || t == TAB_CHATS ? threadAdapter : t == TAB_OTP ? otpAdapter : t == TAB_SPAM ? spamAdapter : txnAdapter);

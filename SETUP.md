@@ -1,6 +1,6 @@
-# SMS Hub: setup (about 5 minutes)
+# SMS: setup (about 5 minutes)
 
-SMS Hub is a full SMS app with two sections:
+SMS is a full SMS app with two sections:
 - **Conversations**: all your normal chats (SMS and picture/group MMS).
 - **OTP**: one-time passwords, with a big Copy button. Each OTP is deleted automatically 24 hours after it arrives.
 Auto-forwarding of Pluxee/Sodexo OTPs to your brother is built in (menu > Auto-forward OTPs).
@@ -12,11 +12,11 @@ Auto-forwarding of Pluxee/Sodexo OTPs to your brother is built in (menu > Auto-f
    If Play Protect warns, tap "More details" > "Install anyway".
 
 ## Make it your SMS app
-3. Open **SMS Hub**. It asks to become your default SMS app: tap **SMS Hub** > **Set as default**.
-   - If nothing happens (Android 13+ "restricted setting"): Settings > Apps > SMS Hub > ⋮ (top right) >
-     **Allow restricted settings**, then open SMS Hub again and tap **Set as default SMS app**.
+3. Open **SMS**. It asks to become your default SMS app: tap **SMS** > **Set as default**.
+   - If nothing happens (Android 13+ "restricted setting"): Settings > Apps > SMS > ⋮ (top right) >
+     **Allow restricted settings**, then open SMS again and tap **Set as default SMS app**.
 4. Allow Contacts, Phone and Notifications when asked (names, dual-SIM choice, message alerts).
-5. Settings > Apps > SMS Hub > Battery > **Unrestricted**. On Xiaomi/Redmi/Poco/Realme/Oppo/Vivo also turn on **Autostart**.
+5. Settings > Apps > SMS > Battery > **Unrestricted**. On Xiaomi/Redmi/Poco/Realme/Oppo/Vivo also turn on **Autostart**.
 
 ## Turn auto-forwarding back on
 6. Menu (⋮) > **Auto-forward OTPs** > Pick contact (your brother) > switch on > Save > Send a test message.
@@ -30,15 +30,15 @@ Auto-forwarding of Pluxee/Sodexo OTPs to your brother is built in (menu > Auto-f
 - Long-press a message: Copy, Copy code, Forward, Share, Star, Details, Delete. Starred messages: menu > Starred.
 - Search all messages and people (🔍), Archived chats, Blocked numbers, Mark all as read, light and dark theme.
 - Notifications with **Reply** and **Mark as read**; OTP notifications have **Copy code**.
-- "Reply with message" when you decline a call, and the Message button in Contacts opens SMS Hub.
+- "Reply with message" when you decline a call, and the Message button in Contacts opens SMS.
 - OTP section: tap an OTP for the full text, **Keep** (stop auto-delete), **Delete now** or open its chat.
   Settings can also clear older OTPs that were already on the phone (asks first).
 
 ## Good to know
-- Your existing messages stay. They live in the phone's shared message store, so SMS Hub shows them, and
+- Your existing messages stay. They live in the phone's shared message store, so SMS shows them, and
   switching back to Google Messages later (Settings > Default SMS app) shows them there too.
-- **RCS chat (Google's "Chat features") is not available to any app other than Google Messages.** While SMS Hub
+- **RCS chat (Google's "Chat features") is not available to any app other than Google Messages.** While SMS
   is default, those contacts reach you by normal SMS instead. WhatsApp etc. are unaffected.
-- Only messages SMS Hub recognises as OTPs are auto-deleted (codes of 4 to 8 digits next to words like OTP,
+- Only messages SMS recognises as OTPs are auto-deleted (codes of 4 to 8 digits next to words like OTP,
   code, verification, password). Bank debit/credit alerts without a code stay in Conversations.
 - Picture messages need mobile data on.

@@ -1,4 +1,4 @@
-# SMS Hub
+# SMS
 
 An Android SMS app with two sections:
 

@@ -322,7 +322,7 @@ public class ForwardSettingsActivity extends BaseActivity {
             return;
         }
         try {
-            Forwarder.send(this, target, "Test from SMS Hub: your OTP messages will arrive here.", "test");
+            Forwarder.send(this, target, "Test from my SMS app: your OTP messages will arrive here.", "test");
             Prefs.log(this, "Test message to " + target);
             Toast.makeText(this, "Test sent", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {

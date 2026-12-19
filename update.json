@@ -1,6 +1,6 @@
 {
-  "version": "2.7",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.7.apk",
-  "size": 124748,
-  "notes": "Swipe to delete: swipe a chat (Conversations, Spam, Archived), an OTP, or a single message inside a chat left or right to move it to the Deleted messages bin. Tap UNDO within 4 seconds to keep it."
+  "version": "2.8",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-2.8.apk",
+  "size": 126772,
+  "notes": "The app is now called SMS. Tab names show in full, and you can swipe left/right on the home screen to change tabs, with a short vibration. Settings > Swipe & vibration lets you switch home-screen swipe back to deleting chats, or turn the vibration off."
 }

@@ -80,6 +80,22 @@ public class SettingsActivity extends BaseActivity {
                 + "Long-press a chat to mark it Spam or Not spam.");
         button(root, "Move all current spam to Deleted messages…", v -> clearSpam());
 
+        header(root, "Swipe & vibration");
+        Button swipeBtn = new Button(this);
+        swipeBtn.setAllCaps(false);
+        String[] swipeNames = {"Switch tabs", "Delete the chat (to bin)"};
+        swipeBtn.setText("Swipe on home screen: " + ("delete".equals(Prefs.get(this).getString("home_swipe", "tabs")) ? swipeNames[1] : swipeNames[0]));
+        swipeBtn.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Swipe left/right on the home screen")
+                .setItems(swipeNames, (d, w) -> {
+                    Prefs.get(this).edit().putString("home_swipe", w == 0 ? "tabs" : "delete").apply();
+                    swipeBtn.setText("Swipe on home screen: " + swipeNames[w]);
+                }).show());
+        root.addView(swipeBtn);
+        hint(root, "Inside a chat, swiping a message always moves it to Deleted messages (with Undo). "
+                + "Long-press a chat to delete it from the home screen.");
+        Switch hp = toggle(root, "Vibrate when changing tabs", "haptics", true);
+        hp.setOnCheckedChangeListener((v, on) -> Prefs.get(this).edit().putBoolean("haptics", on).apply());
+
         header(root, t("Messages"));
         button(root, t("Edit quick replies"), v -> ConversationActivity.editTemplates(this));
         Switch dr = toggle(root, "Ask for delivery reports", "delivery_reports", true);

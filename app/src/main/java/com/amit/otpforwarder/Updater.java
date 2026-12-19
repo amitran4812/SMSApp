@@ -78,7 +78,7 @@ final class Updater {
 
     private static Release fromManifest() throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(MANIFEST + "?t=" + System.currentTimeMillis() / 60000).openConnection();
-        con.setRequestProperty("User-Agent", "SMSHub-updater");
+        con.setRequestProperty("User-Agent", "SMS-app-updater");
         con.setConnectTimeout(15000);
         con.setReadTimeout(20000);
         int code = con.getResponseCode();
@@ -98,7 +98,7 @@ final class Updater {
     private static Release fromLatestRelease() throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(LATEST).openConnection();
         con.setRequestProperty("Accept", "application/vnd.github+json");
-        con.setRequestProperty("User-Agent", "SMSHub-updater");
+        con.setRequestProperty("User-Agent", "SMS-app-updater");
         con.setConnectTimeout(15000);
         con.setReadTimeout(20000);
         int code = con.getResponseCode();
@@ -181,7 +181,7 @@ final class Updater {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(a)
                     .setTitle("Allow updates")
-                    .setMessage("Android needs your OK for SMS Hub to install its own updates. Turn on "
+                    .setMessage("Android needs your OK for SMS to install its own updates. Turn on "
                             + "\"Allow from this source\", come back, and tap Update again.")
                     .setPositiveButton("Open setting", (d, w) -> a.startActivity(new Intent(
                             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))))
@@ -200,7 +200,7 @@ final class Updater {
             try {
                 HttpURLConnection con = (HttpURLConnection) new URL(r.apkUrl).openConnection();
                 con.setInstanceFollowRedirects(true);
-                con.setRequestProperty("User-Agent", "SMSHub-updater");
+                con.setRequestProperty("User-Agent", "SMS-app-updater");
                 con.setConnectTimeout(15000);
                 con.setReadTimeout(30000);
                 long total = con.getContentLengthLong() > 0 ? con.getContentLengthLong() : r.size;
