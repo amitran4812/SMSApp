@@ -1,6 +1,6 @@
 {
-  "version": "2.6",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.6.apk",
-  "size": 119732,
-  "notes": "Transactions: month-by-month totals, top spends, search by amount/name/bank, CSV export (menu). New Spam tab for ads, with Not spam and Block all promotional senders. Smart buttons in messages: copy order/tracking IDs, Call, Open link, Show on map, Email. Quick replies (⚡ next to the text box). Hindi language and text size in Settings."
+  "version": "2.7",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.7.apk",
+  "size": 124748,
+  "notes": "Swipe to delete: swipe a chat (Conversations, Spam, Archived), an OTP, or a single message inside a chat left or right to move it to the Deleted messages bin. Tap UNDO within 4 seconds to keep it."
 }

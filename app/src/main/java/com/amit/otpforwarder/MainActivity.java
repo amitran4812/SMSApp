@@ -58,7 +58,9 @@ public class MainActivity extends BaseActivity {
     private LinearLayout txnPanel;
     private int txnMonth; // 0 = this month, -1 = last month, ...
     private String txnQuery = "";
-    private ListView list;
+    private SwipeListView list;
+    private UndoBar undoBar;
+    private final java.util.Set<Long> hiddenThreads = new java.util.HashSet<>(), hiddenOtps = new java.util.HashSet<>();
     private Button fab;
     private final List<Sms.Thread> threads = new ArrayList<>();
     private final List<Sms.Thread> spamThreads = new ArrayList<>();
@@ -162,7 +164,7 @@ public class MainActivity extends BaseActivity {
         }
 
         FrameLayout frame = new FrameLayout(this);
-        list = new ListView(this);
+        list = new SwipeListView(this);
         list.setDivider(null);
         list.setClipToPadding(false);
         list.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 88));
@@ -189,6 +191,12 @@ public class MainActivity extends BaseActivity {
             lp.setMargins(0, 0, pad, pad);
             frame.addView(fab, lp);
         }
+        undoBar = new UndoBar(this, frame);
+        if (fab != null) undoBar.hideWhileShown(fab);
+        list.setSwipeListener(new SwipeListView.Listener() {
+            @Override public boolean canSwipe(int pos) { return archivedMode || tab != TAB_TXN; }
+            @Override public void onSwiped(int pos) { swipeDelete(pos); }
+        });
         root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
 
@@ -293,13 +301,13 @@ public class MainActivity extends BaseActivity {
             List<Store.OtpRow> o = st.otps("ts>=?", new String[]{"" + (System.currentTimeMillis() - Otp.LIFETIME_MS)});
             ui.post(() -> {
                 threads.clear();
-                threads.addAll(pinned);
+                for (Sms.Thread x : pinned) if (!hiddenThreads.contains(x.id)) threads.add(x);
                 spamThreads.clear();
-                spamThreads.addAll(spam);
+                for (Sms.Thread x : spam) if (!hiddenThreads.contains(x.id)) spamThreads.add(x);
                 spamAdapter.notifyDataSetChanged();
                 if (tabSpam != null) tabSpam.setText(spam.isEmpty() ? t("Spam") : t("Spam") + " (" + spam.size() + ")");
                 otps.clear();
-                otps.addAll(o);
+                for (Store.OtpRow x : o) if (!hiddenOtps.contains(x.smsId)) otps.add(x);
                 txns.clear();
                 txns.addAll(tx);
                 txnAdapter.notifyDataSetChanged();
@@ -312,6 +320,41 @@ public class MainActivity extends BaseActivity {
                 if (tabChats != null) tabChats.setText(unread == 0 ? t("Conversations") : t("Conversations") + " (" + unread + ")");
             });
         });
+    }
+
+    /** Swipe = move to the Deleted messages bin, with a few seconds to undo. */
+    private void swipeDelete(int pos) {
+        if (!Sms.isDefault(this)) { requireDefault(); return; }
+        if (!archivedMode && tab == TAB_OTP) {
+            if (pos >= otps.size()) return;
+            Store.OtpRow r = otps.remove(pos);
+            hiddenOtps.add(r.smsId);
+            otpAdapter.notifyDataSetChanged();
+            undoBar.show("OTP moved to bin", () -> bg.execute(() -> {
+                Sms.Msg m = Sms.smsById(this, r.smsId);
+                if (m != null) Sms.trashMessage(this, m, null);
+                Store.get(this).untrackOtp(r.smsId);
+                Notifier.cancelOtp(this, r.smsId);
+                ui.post(() -> { hiddenOtps.remove(r.smsId); reload(); });
+            }), () -> { hiddenOtps.remove(r.smsId); reload(); });
+            return;
+        }
+        List<Sms.Thread> src = !archivedMode && tab == TAB_SPAM ? spamThreads : threads;
+        if (pos >= src.size()) return;
+        Sms.Thread th = src.remove(pos);
+        hiddenThreads.add(th.id);
+        threadAdapter.notifyDataSetChanged();
+        spamAdapter.notifyDataSetChanged();
+        undoBar.show("Chat with " + th.title + " moved to bin", () -> bg.execute(() -> {
+            Sms.trashThread(this, th.id);
+            ui.post(() -> { hiddenThreads.remove(th.id); reload(); });
+        }), () -> { hiddenThreads.remove(th.id); reload(); });
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (undoBar != null) undoBar.flush();
     }
 
     private void openThread(Sms.Thread t) {

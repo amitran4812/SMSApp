@@ -67,7 +67,9 @@ public class ConversationActivity extends BaseActivity {
     private Uri attachment;
     private String scrollTo;
 
-    private ListView list;
+    private SwipeListView list;
+    private UndoBar undoBar;
+    private final java.util.Set<String> hiddenMsgs = new java.util.HashSet<>();
     private EditText input;
     private TextView counter, attachLabel;
     private Button simButton, sendButton;
@@ -157,6 +159,7 @@ public class ConversationActivity extends BaseActivity {
     protected void onPause() {
         super.onPause();
         visibleThread = -1;
+        if (undoBar != null) undoBar.flush();
         if (threadId >= 0 && input != null) Store.get(this).setDraft(threadId, input.getText().toString());
     }
 
@@ -173,14 +176,21 @@ public class ConversationActivity extends BaseActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.bg(this));
 
-        list = new ListView(this);
+        list = new SwipeListView(this);
         list.setDivider(null);
         list.setStackFromBottom(true);
         list.setTranscriptMode(ListView.TRANSCRIPT_MODE_NORMAL);
         list.setAdapter(adapter);
         list.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
         list.setClipToPadding(false);
-        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        android.widget.FrameLayout listFrame = new android.widget.FrameLayout(this);
+        listFrame.addView(list);
+        undoBar = new UndoBar(this, listFrame);
+        root.addView(listFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        list.setSwipeListener(new SwipeListView.Listener() {
+            @Override public boolean canSwipe(int pos) { return pos < items.size() && items.get(pos) instanceof Sms.Msg; }
+            @Override public void onSwiped(int pos) { swipeDelete(pos); }
+        });
         list.setOnItemClickListener((p, v, pos, id) -> {
             Object o = items.get(pos);
             if (o instanceof Sms.Msg) onTap((Sms.Msg) o);
@@ -336,6 +346,7 @@ public class ConversationActivity extends BaseActivity {
             long prev = 0;
             boolean unread = false;
             for (Sms.Msg m : msgs) {
+                if (hiddenMsgs.contains(m.key()) && m.schedId == 0) continue;
                 if (prev == 0 || !Ui.sameDay(prev, m.date)) out.add(Ui.dayHeader(this, m.date));
                 prev = m.date;
                 out.add(m);
@@ -497,6 +508,33 @@ public class ConversationActivity extends BaseActivity {
         attachLabel.setText("📷  Picture attached (sends as MMS)");
         input.setHint(u == null ? (addresses.size() > 1 ? "Group message (MMS)" : t("Text message")) : t("Add a caption"));
         updateCounter();
+    }
+
+    /** Swipe a message = move it to the Deleted messages bin, with a few seconds to undo. */
+    private void swipeDelete(int pos) {
+        if (pos >= items.size() || !(items.get(pos) instanceof Sms.Msg)) return;
+        Sms.Msg m = (Sms.Msg) items.get(pos);
+        if (m.schedId > 0) {
+            items.remove(pos);
+            adapter.notifyDataSetChanged();
+            undoBar.show("Scheduled message cancelled", () -> {
+                Store.get(this).unschedule(m.schedId);
+                ScheduledReceiver.disarm(this, m.schedId);
+                reload();
+            }, this::reload);
+            return;
+        }
+        if (!ensureDefault()) { reload(); return; }
+        String key = m.key();
+        hiddenMsgs.add(key);
+        items.remove(pos);
+        adapter.notifyDataSetChanged();
+        undoBar.show("Message moved to bin", () -> bg.execute(() -> {
+            Sms.trashMessage(this, m, addresses);
+            Store.get(this).untrackOtp(m.id);
+            Store.get(this).setStar(key, false, 0, null, null, 0);
+            ui.post(() -> { hiddenMsgs.remove(key); reload(); });
+        }), () -> { hiddenMsgs.remove(key); reload(); });
     }
 
     // ------------------------------------------------------------------ message actions
