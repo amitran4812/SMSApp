@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Auto-forward setup: copies matching SMS (e.g. Pluxee OTPs) to another number automatically. */
-public class ForwardSettingsActivity extends Activity {
+public class ForwardSettingsActivity extends BaseActivity {
     private static final int REQ_PERMS = 1;
     private static final int REQ_CONTACT = 2;
 

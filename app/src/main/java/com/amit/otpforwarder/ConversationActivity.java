@@ -52,7 +52,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** One chat: message bubbles, reply box, pictures, SIM choice, scheduling, and per-message actions. */
-public class ConversationActivity extends Activity {
+public class ConversationActivity extends BaseActivity {
     static final String EXTRA_THREAD = "thread_id", EXTRA_ADDRESSES = "addresses", EXTRA_TEXT = "text",
             EXTRA_IMAGE = "image", EXTRA_SCROLL_TO = "scroll_to";
     private static final int REQ_IMAGE = 20;
@@ -211,14 +211,18 @@ public class ConversationActivity extends Activity {
         Button attach = smallButton("＋");
         attach.setTextSize(22);
         attach.setOnClickListener(v -> pickImage());
-        bar.addView(attach, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 48)));
+        bar.addView(attach, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 48)));
+        Button quick = smallButton("⚡");
+        quick.setTextSize(18);
+        quick.setOnClickListener(v -> quickReplies());
+        bar.addView(quick, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 48)));
 
         LinearLayout field = new LinearLayout(this);
         field.setOrientation(LinearLayout.VERTICAL);
         field.setBackground(Ui.rounded(Ui.surface(this), Ui.dp(this, 24)));
         field.setPadding(Ui.dp(this, 16), Ui.dp(this, 2), Ui.dp(this, 12), Ui.dp(this, 2));
         input = new EditText(this);
-        input.setHint("Text message");
+        input.setHint(t("Text message"));
         input.setBackground(null);
         input.setMaxLines(6);
         input.setTextColor(Ui.text(this));
@@ -300,7 +304,7 @@ public class ConversationActivity extends Activity {
         List<SubscriptionInfo> sims = Sender.sims(this);
         String[] names = new String[sims.size()];
         for (int i = 0; i < sims.size(); i++) names[i] = Sender.simName(sims.get(i));
-        new AlertDialog.Builder(this).setTitle("Send from which SIM?")
+        new AlertDialog.Builder(this).setTitle(t("Send from which SIM?"))
                 .setItems(names, (d, w) -> then.accept(sims.get(w).getSubscriptionId()))
                 .setNegativeButton("Cancel", null).show();
     }
@@ -419,6 +423,62 @@ public class ConversationActivity extends Activity {
                 c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
     }
 
+    /** Quick-reply templates: tap one to put it in the text box. */
+    private void quickReplies() {
+        List<String> tpl = Store.get(this).templates();
+        String[] items = new String[tpl.size() + 1];
+        for (int i = 0; i < tpl.size(); i++) items[i] = tpl.get(i);
+        items[tpl.size()] = "✎  " + t("Edit quick replies");
+        new AlertDialog.Builder(this).setTitle(t("Quick replies")).setItems(items, (d, w) -> {
+            if (w == tpl.size()) { editTemplates(this); return; }
+            String cur = input.getText().toString();
+            input.setText(cur.isEmpty() ? tpl.get(w) : cur + " " + tpl.get(w));
+            input.setSelection(input.getText().length());
+        }).show();
+    }
+
+    /** Add or remove quick replies. Shared with Settings. */
+    static void editTemplates(BaseActivity a) {
+        List<String> tpl = Store.get(a).templates();
+        String[] items = new String[tpl.size() + 1];
+        items[0] = "＋  Add a quick reply";
+        for (int i = 0; i < tpl.size(); i++) items[i + 1] = "✕  " + tpl.get(i);
+        new AlertDialog.Builder(a).setTitle(a.t("Edit quick replies")).setItems(items, (d, w) -> {
+            if (w == 0) {
+                EditText e = new EditText(a);
+                e.setHint("e.g. Reached home");
+                new AlertDialog.Builder(a).setTitle("New quick reply").setView(e)
+                        .setPositiveButton("Add", (d2, w2) -> {
+                            String v = e.getText().toString().replace('\n', ' ').trim();
+                            if (!v.isEmpty()) { tpl.add(v); Store.get(a).setTemplates(tpl); }
+                            editTemplates(a);
+                        }).setNegativeButton(a.t("Cancel"), null).show();
+            } else {
+                tpl.remove(w - 1);
+                Store.get(a).setTemplates(tpl);
+                Toast.makeText(a, "Removed", Toast.LENGTH_SHORT).show();
+                editTemplates(a);
+            }
+        }).setNegativeButton(a.t("Close"), null).show();
+    }
+
+    private void runSmart(Smart.Action a) {
+        try {
+            switch (a.kind) {
+                case Smart.COPY: copy(a.value); Toast.makeText(this, "Copied " + a.value, Toast.LENGTH_SHORT).show(); break;
+                case Smart.CALL: startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(a.value)))); break;
+                case Smart.LINK: startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(a.value))); break;
+                case Smart.MAP:
+                    Uri u = a.value.matches("(?i)^https?://.*") ? Uri.parse(a.value) : Uri.parse("geo:0,0?q=" + Uri.encode(a.value));
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                    break;
+                case Smart.EMAIL: startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + a.value))); break;
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "No app found for this", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void pickImage() {
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
         try { startActivityForResult(Intent.createChooser(i, "Attach a picture"), REQ_IMAGE); }
@@ -435,7 +495,7 @@ public class ConversationActivity extends Activity {
         attachment = u;
         attachRow.setVisibility(u == null ? View.GONE : View.VISIBLE);
         attachLabel.setText("📷  Picture attached (sends as MMS)");
-        input.setHint(u == null ? (addresses.size() > 1 ? "Group message (MMS)" : "Text message") : "Add a caption");
+        input.setHint(u == null ? (addresses.size() > 1 ? "Group message (MMS)" : t("Text message")) : t("Add a caption"));
         updateCounter();
     }
 
@@ -472,13 +532,13 @@ public class ConversationActivity extends Activity {
         List<String> names = new ArrayList<>();
         List<Runnable> acts = new ArrayList<>();
         if (code != null) { names.add("Copy code " + code); acts.add(() -> copy(code)); }
-        names.add("Copy text"); acts.add(() -> copy(m.body));
-        names.add("Forward"); acts.add(() -> startActivity(new Intent(this, NewConversationActivity.class)
+        names.add(t("Copy text")); acts.add(() -> copy(m.body));
+        names.add(t("Forward")); acts.add(() -> startActivity(new Intent(this, NewConversationActivity.class)
                 .putExtra(EXTRA_TEXT, m.body)
                 .putExtra(EXTRA_IMAGE, m.images.isEmpty() ? null : m.images.get(0))));
-        names.add("Share"); acts.add(() -> startActivity(Intent.createChooser(
+        names.add(t("Share")); acts.add(() -> startActivity(Intent.createChooser(
                 new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.body), "Share")));
-        names.add(starred ? "Unstar" : "Star"); acts.add(() -> bg.execute(() -> {
+        names.add(starred ? t("Unstar") : t("Star")); acts.add(() -> bg.execute(() -> {
             Store.get(this).setStar(m.key(), !starred, threadId, m.incoming() ? m.address : "", m.body, m.date);
             ui.post(this::reload);
         }));
@@ -486,8 +546,8 @@ public class ConversationActivity extends Activity {
             names.add("Keep (don't auto-delete)");
             acts.add(() -> { Store.get(this).untrackOtp(m.id); reload(); Toast.makeText(this, "Kept", Toast.LENGTH_SHORT).show(); });
         }
-        names.add("View details"); acts.add(() -> details(m));
-        names.add("Delete"); acts.add(() -> {
+        names.add(t("View details")); acts.add(() -> details(m));
+        names.add(t("Delete")); acts.add(() -> {
             if (!ensureDefault()) return;
             new AlertDialog.Builder(this).setMessage("Delete this message?\n\nIt stays in Deleted messages for "
                             + Store.TRASH_DAYS + " days in case you want it back.")
@@ -521,27 +581,27 @@ public class ConversationActivity extends Activity {
     private String statusText(Sms.Msg m) {
         if (m.schedId > 0) return "Scheduled " + Ui.fullTime(this, m.date);
         switch (m.type) {
-            case Telephony.Sms.MESSAGE_TYPE_OUTBOX: case Telephony.Sms.MESSAGE_TYPE_QUEUED: return "🕓 Sending…";
-            case Telephony.Sms.MESSAGE_TYPE_FAILED: return "⚠ Not sent. Tap to retry";
+            case Telephony.Sms.MESSAGE_TYPE_OUTBOX: case Telephony.Sms.MESSAGE_TYPE_QUEUED: return t("🕓 Sending…");
+            case Telephony.Sms.MESSAGE_TYPE_FAILED: return t("⚠ Not sent. Tap to retry");
             default:
-                if (m.status == Telephony.Sms.STATUS_COMPLETE) return "✓✓ Delivered";
+                if (m.status == Telephony.Sms.STATUS_COMPLETE) return t("✓✓ Delivered");
                 if (m.status == Telephony.Sms.STATUS_FAILED) return "Not delivered";
-                return "✓ Sent";
+                return t("✓ Sent");
         }
     }
 
     // ------------------------------------------------------------------ menu
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        if (addresses.size() == 1) menu.add(0, 1, 0, "Call").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        if (addresses.size() == 1) menu.add(0, 2, 0, Contacts.lookup(this, addresses.get(0))[1] != null ? "View contact" : "Add contact");
+        if (addresses.size() == 1) menu.add(0, 1, 0, t("Call")).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        if (addresses.size() == 1) menu.add(0, 2, 0, Contacts.lookup(this, addresses.get(0))[1] != null ? t("View contact") : t("Add contact"));
         boolean muted = threadId >= 0 && Store.get(this).has(Store.MUTED, threadId);
         boolean archived = threadId >= 0 && Store.get(this).has(Store.ARCHIVED, threadId);
-        menu.add(0, 3, 0, muted ? "Unmute notifications" : "Mute notifications");
-        menu.add(0, 4, 0, archived ? "Unarchive" : "Archive");
-        if (addresses.size() == 1) menu.add(0, 5, 0, "Block number");
-        menu.add(0, 6, 0, "Details");
-        menu.add(0, 7, 0, "Delete conversation");
+        menu.add(0, 3, 0, muted ? t("Unmute notifications") : t("Mute notifications"));
+        menu.add(0, 4, 0, archived ? t("Unarchive") : t("Archive"));
+        if (addresses.size() == 1) menu.add(0, 5, 0, t("Block number"));
+        menu.add(0, 6, 0, t("Details"));
+        menu.add(0, 7, 0, t("Delete conversation"));
         return true;
     }
 
@@ -673,6 +733,31 @@ public class ConversationActivity extends Activity {
             row.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         }
 
+        List<Smart.Action> smart = m.schedId > 0 ? new ArrayList<>() : Smart.find(m.body, code);
+        if (!smart.isEmpty()) {
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout chips = new LinearLayout(this);
+            for (Smart.Action a : smart) {
+                TextView chip = new TextView(this);
+                chip.setText(a.label);
+                chip.setTextSize(13);
+                chip.setSingleLine();
+                chip.setTextColor(in ? Ui.PRIMARY : fg);
+                chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+                chip.setBackground(Ui.rounded(Ui.dark(this) ? 0x33FFFFFF : 0x14000000, Ui.dp(this, 14)));
+                chip.setOnClickListener(v -> runSmart(a));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, 0, Ui.dp(this, 6), 0);
+                chips.addView(chip, lp);
+            }
+            hs.addView(chips);
+            LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hlp.setMargins(0, Ui.dp(this, 6), 0, 0);
+            box.addView(hs, hlp);
+            row.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        }
+
         TextView meta = new TextView(this);
         StringBuilder sb = new StringBuilder();
         if (stars != null && stars.contains(m.key())) sb.append("★ ");
@@ -692,7 +777,7 @@ public class ConversationActivity extends Activity {
 
         row.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         // Let the long-press on the row still work when the chip button is present.
-        if (code != null) {
+        if (code != null || !smart.isEmpty()) {
             box.setOnLongClickListener(v -> { messageMenu(m); return true; });
             box.setOnClickListener(v -> onTap(m));
         }

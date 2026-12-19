@@ -225,5 +225,16 @@ final class Store extends SQLiteOpenHelper {
         else flags().edit().putString("draft_" + threadId, text).apply();
     }
 
-    static final String PINNED = "pinned", ARCHIVED = "archived", MUTED = "muted";
+    static final String PINNED = "pinned", ARCHIVED = "archived", MUTED = "muted", SPAM = "spam", NOT_SPAM = "not_spam";
+
+    // ---------- Quick replies ----------
+    static final String DEFAULT_TEMPLATES = "I'll call you back\nOn my way\nCan't talk now, text me\nOkay 👍\nThanks!\nRunning late, be there soon";
+
+    java.util.List<String> templates() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String s : flags().getString("templates", DEFAULT_TEMPLATES).split("\n")) if (!s.trim().isEmpty()) out.add(s.trim());
+        return out;
+    }
+
+    void setTemplates(java.util.List<String> t) { flags().edit().putString("templates", android.text.TextUtils.join("\n", t)).apply(); }
 }

@@ -28,6 +28,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -40,9 +41,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Home screen with two sections: Conversations and OTP. Also used for the Archived list. */
-public class MainActivity extends Activity {
+public class MainActivity extends BaseActivity {
     static final String EXTRA_TAB = "tab", EXTRA_ARCHIVED = "archived";
-    static final int TAB_CHATS = 0, TAB_OTP = 1, TAB_TXN = 2;
+    static final int TAB_CHATS = 0, TAB_OTP = 1, TAB_TXN = 2, TAB_SPAM = 3;
+    private static final int REQ_CSV = 12;
     private static final int REQ_ROLE = 10, REQ_PERMS = 11;
 
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
@@ -51,13 +53,18 @@ public class MainActivity extends Activity {
     private int tab = TAB_CHATS;
 
     private LinearLayout banner;
-    private TextView bannerText, tabChats, tabOtp, tabTxn, emptyView;
-    private View tabChatsLine, tabOtpLine, tabTxnLine;
+    private TextView bannerText, tabChats, tabOtp, tabTxn, tabSpam, emptyView;
+    private View tabChatsLine, tabOtpLine, tabTxnLine, tabSpamLine;
+    private LinearLayout txnPanel;
+    private int txnMonth; // 0 = this month, -1 = last month, ...
+    private String txnQuery = "";
     private ListView list;
     private Button fab;
     private final List<Sms.Thread> threads = new ArrayList<>();
+    private final List<Sms.Thread> spamThreads = new ArrayList<>();
     private final List<Store.OtpRow> otps = new ArrayList<>();
-    private final ThreadAdapter threadAdapter = new ThreadAdapter();
+    private final ThreadAdapter threadAdapter = new ThreadAdapter(threads);
+    private final ThreadAdapter spamAdapter = new ThreadAdapter(spamThreads);
     private final OtpAdapter otpAdapter = new OtpAdapter();
     private final List<Txn> txns = new ArrayList<>();
     private final TxnAdapter txnAdapter = new TxnAdapter();
@@ -70,7 +77,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         archivedMode = getIntent().getBooleanExtra(EXTRA_ARCHIVED, false);
         tab = getIntent().getIntExtra(EXTRA_TAB, TAB_CHATS);
-        setTitle(archivedMode ? "Archived" : getString(R.string.app_name));
+        setTitle(archivedMode ? t("Archived") : getString(R.string.app_name));
         if (archivedMode && getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         Notifier.channels(this);
         CleanupJob.schedule(this);
@@ -121,32 +128,37 @@ public class MainActivity extends Activity {
         bannerText.setTextColor(Ui.text(this));
         banner.addView(bannerText);
         Button set = new Button(this);
-        set.setText("Set as default SMS app");
+        set.setText(t("Set as default SMS app"));
         set.setAllCaps(false);
         set.setOnClickListener(v -> requestDefault());
         banner.addView(set, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(banner);
 
         if (!archivedMode) {
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.setFillViewport(true);
             LinearLayout tabs = new LinearLayout(this);
             tabs.setOrientation(LinearLayout.HORIZONTAL);
             tabs.setBackgroundColor(Ui.bg(this));
-            tabChats = new TextView(this);
-            tabChatsLine = new View(this);
-            tabs.addView(tabCell(tabChats, tabChatsLine, "Conversations", TAB_CHATS),
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            tabOtp = new TextView(this);
-            tabOtpLine = new View(this);
-            tabs.addView(tabCell(tabOtp, tabOtpLine, "OTP", TAB_OTP),
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f));
-            tabTxn = new TextView(this);
-            tabTxnLine = new View(this);
-            tabs.addView(tabCell(tabTxn, tabTxnLine, "Transactions", TAB_TXN),
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f));
-            root.addView(tabs);
+            int minW = getResources().getDisplayMetrics().widthPixels / 4;
+            tabChats = new TextView(this); tabChatsLine = new View(this);
+            tabOtp = new TextView(this); tabOtpLine = new View(this);
+            tabTxn = new TextView(this); tabTxnLine = new View(this);
+            tabSpam = new TextView(this); tabSpamLine = new View(this);
+            tabs.addView(tabCell(tabChats, tabChatsLine, t("Conversations"), TAB_CHATS, minW));
+            tabs.addView(tabCell(tabOtp, tabOtpLine, t("OTP"), TAB_OTP, minW));
+            tabs.addView(tabCell(tabTxn, tabTxnLine, t("Transactions"), TAB_TXN, minW));
+            tabs.addView(tabCell(tabSpam, tabSpamLine, t("Spam"), TAB_SPAM, minW));
+            hs.addView(tabs);
+            root.addView(hs);
             View div = new View(this);
             div.setBackgroundColor(Ui.divider(this));
             root.addView(div, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            txnPanel = new LinearLayout(this);
+            txnPanel.setOrientation(LinearLayout.VERTICAL);
+            txnPanel.setVisibility(View.GONE);
+            root.addView(txnPanel);
         }
 
         FrameLayout frame = new FrameLayout(this);
@@ -164,7 +176,7 @@ public class MainActivity extends Activity {
 
         if (!archivedMode) {
             fab = new Button(this);
-            fab.setText("+  Start chat");
+            fab.setText(t("+  Start chat"));
             fab.setAllCaps(false);
             fab.setTextColor(0xFFFFFFFF);
             fab.setTypeface(null, Typeface.BOLD);
@@ -182,20 +194,24 @@ public class MainActivity extends Activity {
 
         list.setOnItemClickListener((p, v, pos, id) -> {
             if (tab == TAB_OTP && !archivedMode) showOtp(otps.get(pos));
-            else if (tab == TAB_TXN && !archivedMode) { if (pos > 0) showTxn(filteredTxns().get(pos - 1)); }
+            else if (tab == TAB_TXN && !archivedMode) showTxn(filteredTxns().get(pos));
+            else if (tab == TAB_SPAM && !archivedMode) openThread(spamThreads.get(pos));
             else openThread(threads.get(pos));
         });
         list.setOnItemLongClickListener((p, v, pos, id) -> {
             if (tab == TAB_OTP && !archivedMode) showOtp(otps.get(pos));
-            else if (tab == TAB_TXN && !archivedMode) { if (pos > 0) showTxn(filteredTxns().get(pos - 1)); }
+            else if (tab == TAB_TXN && !archivedMode) showTxn(filteredTxns().get(pos));
+            else if (tab == TAB_SPAM && !archivedMode) threadMenu(spamThreads.get(pos));
             else threadMenu(threads.get(pos));
             return true;
         });
         selectTab(archivedMode ? TAB_CHATS : tab);
     }
 
-    private View tabCell(TextView label, View line, String text, int which) {
+    private View tabCell(TextView label, View line, String text, int which, int minWidth) {
         LinearLayout cell = new LinearLayout(this);
+        cell.setMinimumWidth(minWidth);
+        cell.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
         label.setText(text);
@@ -206,10 +222,14 @@ public class MainActivity extends Activity {
         label.setTypeface(null, Typeface.BOLD);
         label.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 12));
         cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        line.setBackground(Ui.rounded(which == TAB_OTP ? Ui.OTP_ACCENT : which == TAB_TXN ? Ui.TXN_ACCENT : Ui.PRIMARY, Ui.dp(this, 2)));
+        line.setBackground(Ui.rounded(tabColor(which), Ui.dp(this, 2)));
         cell.addView(line, new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 3)));
         cell.setOnClickListener(v -> selectTab(which));
         return cell;
+    }
+
+    private int tabColor(int which) {
+        return which == TAB_OTP ? Ui.OTP_ACCENT : which == TAB_TXN ? Ui.TXN_ACCENT : which == TAB_SPAM ? Ui.SPAM_ACCENT : Ui.PRIMARY;
     }
 
     private void selectTab(int t) {
@@ -221,18 +241,23 @@ public class MainActivity extends Activity {
             tabOtpLine.setVisibility(t == TAB_OTP ? View.VISIBLE : View.INVISIBLE);
             tabTxn.setTextColor(t == TAB_TXN ? Ui.TXN_ACCENT : Ui.subtext(this));
             tabTxnLine.setVisibility(t == TAB_TXN ? View.VISIBLE : View.INVISIBLE);
+            tabSpam.setTextColor(t == TAB_SPAM ? Ui.SPAM_ACCENT : Ui.subtext(this));
+            tabSpamLine.setVisibility(t == TAB_SPAM ? View.VISIBLE : View.INVISIBLE);
+            txnPanel.setVisibility(t == TAB_TXN ? View.VISIBLE : View.GONE);
             fab.setVisibility(t == TAB_CHATS ? View.VISIBLE : View.GONE);
         }
-        list.setAdapter(archivedMode || t == TAB_CHATS ? threadAdapter : t == TAB_OTP ? otpAdapter : txnAdapter);
+        list.setAdapter(archivedMode || t == TAB_CHATS ? threadAdapter : t == TAB_OTP ? otpAdapter : t == TAB_SPAM ? spamAdapter : txnAdapter);
         updateEmptyText();
+        if (!archivedMode && t == TAB_TXN) buildTxnPanel();
     }
 
     private void updateEmptyText() {
         if (!Sms.canRead(this)) emptyView.setText("Set this app as your default SMS app to see your messages.");
-        else if (archivedMode) emptyView.setText("No archived conversations");
-        else if (tab == TAB_TXN) emptyView.setText("No bank credit or debit messages found yet.");
-        else if (tab == TAB_OTP) emptyView.setText("No OTPs in the last 24 hours.\n\nOTP messages land here and are deleted automatically 24 hours after they arrive.");
-        else emptyView.setText("No conversations yet");
+        else if (archivedMode) emptyView.setText(t("No archived conversations"));
+        else if (tab == TAB_TXN) emptyView.setText(t("No bank credit or debit messages found yet."));
+        else if (tab == TAB_SPAM) emptyView.setText(t("No promotional messages") + "\n\nAds and offers from business senders land here, without notifications.");
+        else if (tab == TAB_OTP) emptyView.setText(t("No OTPs in the last 24 hours.\n\nOTP messages land here and are deleted automatically 24 hours after they arrive."));
+        else emptyView.setText(t("No conversations yet"));
     }
 
     private void refreshBanner() {
@@ -256,10 +281,11 @@ public class MainActivity extends Activity {
             CleanupJob.cleanup(this);
             List<Sms.Thread> all = Sms.threads(this);
             Store st = Store.get(this);
-            List<Sms.Thread> pinned = new ArrayList<>(), rest = new ArrayList<>();
+            List<Sms.Thread> pinned = new ArrayList<>(), rest = new ArrayList<>(), spam = new ArrayList<>();
             for (Sms.Thread t : all) {
                 if (t.archived != archivedMode) continue;
                 if (!archivedMode && st.otpCountInThread(t.id) >= t.count) continue; // OTP-only chats live in the OTP tab
+                if (!archivedMode && !t.pinned && Promo.isSpamThread(st, t)) { spam.add(t); continue; }
                 (t.pinned && !archivedMode ? pinned : rest).add(t);
             }
             pinned.addAll(rest);
@@ -268,17 +294,22 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 threads.clear();
                 threads.addAll(pinned);
+                spamThreads.clear();
+                spamThreads.addAll(spam);
+                spamAdapter.notifyDataSetChanged();
+                if (tabSpam != null) tabSpam.setText(spam.isEmpty() ? t("Spam") : t("Spam") + " (" + spam.size() + ")");
                 otps.clear();
                 otps.addAll(o);
                 txns.clear();
                 txns.addAll(tx);
                 txnAdapter.notifyDataSetChanged();
-                if (tabOtp != null) tabOtp.setText(o.isEmpty() ? "OTP" : "OTP (" + o.size() + ")");
+                if (tab == TAB_TXN && txnPanel != null) buildTxnPanel();
+                if (tabOtp != null) tabOtp.setText(o.isEmpty() ? t("OTP") : t("OTP") + " (" + o.size() + ")");
                 threadAdapter.notifyDataSetChanged();
                 otpAdapter.notifyDataSetChanged();
                 int unread = 0;
                 for (Sms.Thread t : threads) if (t.unread > 0) unread++;
-                if (tabChats != null) tabChats.setText(unread == 0 ? "Conversations" : "Conversations (" + unread + ")");
+                if (tabChats != null) tabChats.setText(unread == 0 ? t("Conversations") : t("Conversations") + " (" + unread + ")");
             });
         });
     }
@@ -293,26 +324,34 @@ public class MainActivity extends Activity {
         List<Runnable> acts = new ArrayList<>();
         Store st = Store.get(this);
         if (!archivedMode) {
-            items.add(t.pinned ? "Unpin" : "Pin to top");
+            items.add(t.pinned ? t("Unpin") : t("Pin to top"));
             acts.add(() -> { st.set(Store.PINNED, t.id, !t.pinned); reload(); });
         }
-        items.add(t.archived ? "Unarchive" : "Archive");
+        boolean inSpam = Promo.isSpamThread(st, t);
+        items.add(inSpam ? t("Not spam") : t("Mark as spam"));
+        acts.add(() -> {
+            st.set(Store.SPAM, t.id, !inSpam);
+            st.set(Store.NOT_SPAM, t.id, inSpam);
+            Toast.makeText(this, inSpam ? "Moved to Conversations" : "Moved to Spam", Toast.LENGTH_SHORT).show();
+            reload();
+        });
+        items.add(t.archived ? t("Unarchive") : t("Archive"));
         acts.add(() -> {
             st.set(Store.ARCHIVED, t.id, !t.archived);
             Toast.makeText(this, t.archived ? "Moved back to Conversations" : "Archived", Toast.LENGTH_SHORT).show();
             reload();
         });
-        items.add(t.unread > 0 ? "Mark as read" : "Mark as unread");
+        items.add(t.unread > 0 ? t("Mark as read") : t("Mark as unread"));
         acts.add(() -> bg.execute(() -> { if (t.unread > 0) Sms.markRead(this, t.id); else Sms.markUnread(this, t.id); ui.post(this::reload); }));
-        items.add(t.muted ? "Unmute notifications" : "Mute notifications");
+        items.add(t.muted ? t("Unmute notifications") : t("Mute notifications"));
         acts.add(() -> { st.set(Store.MUTED, t.id, !t.muted); reload(); });
         if (!t.isGroup() && !t.addresses.isEmpty()) {
             items.add("Block " + t.title);
             acts.add(() -> confirmBlock(this, t.addresses.get(0), t.id, this::reload));
         }
-        items.add("Delete");
+        items.add(t("Delete"));
         acts.add(() -> new AlertDialog.Builder(this)
-                .setTitle("Delete this conversation?")
+                .setTitle(t("Delete this conversation?"))
                 .setMessage("All messages with " + t.title + " move to Deleted messages, where they stay for "
                         + Store.TRASH_DAYS + " days before being removed for good.")
                 .setPositiveButton("Delete", (d, w) -> bg.execute(() -> { Sms.trashThread(this, t.id); ui.post(this::reload); }))
@@ -320,7 +359,8 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(t.title)
                 .setItems(items.toArray(new String[0]), (d, w) -> {
                     String it = items.get(w);
-                    boolean needsDefault = it.startsWith("Mark") || it.startsWith("Block") || it.equals("Delete");
+                    boolean needsDefault = it.equals(t("Mark as read")) || it.equals(t("Mark as unread"))
+                            || it.startsWith("Block") || it.equals(t("Delete"));
                     if (needsDefault && !requireDefault()) return;
                     acts.get(w).run();
                 })
@@ -419,6 +459,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_CSV) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) writeCsv(data.getData());
+            return;
+        }
         if (requestCode != REQ_ROLE) return;
         if (Sms.isDefault(this)) {
             bg.execute(() -> seedRecentOtps(this));
@@ -475,15 +519,16 @@ public class MainActivity extends Activity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         if (archivedMode) return true;
-        menu.add(0, 1, 0, "Search").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        menu.add(0, 8, 0, "Sent messages");
-        menu.add(0, 2, 0, "Starred messages");
-        menu.add(0, 3, 0, "Archived");
-        menu.add(0, 9, 0, "Deleted messages");
-        menu.add(0, 4, 0, "Mark all as read");
-        menu.add(0, 5, 0, "Blocked numbers");
-        menu.add(0, 6, 0, "Auto-forward OTPs");
-        menu.add(0, 7, 0, "Settings");
+        menu.add(0, 1, 0, t("Search")).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        menu.add(0, 8, 0, t("Sent messages"));
+        menu.add(0, 2, 0, t("Starred messages"));
+        menu.add(0, 3, 0, t("Archived"));
+        menu.add(0, 9, 0, t("Deleted messages"));
+        menu.add(0, 4, 0, t("Mark all as read"));
+        menu.add(0, 10, 0, t("Export transactions (CSV)"));
+        menu.add(0, 5, 0, t("Blocked numbers"));
+        menu.add(0, 6, 0, t("Auto-forward OTPs"));
+        menu.add(0, 7, 0, t("Settings"));
         return true;
     }
 
@@ -505,6 +550,7 @@ public class MainActivity extends Activity {
             case 6: startActivity(new Intent(this, ForwardSettingsActivity.class)); return true;
             case 7: startActivity(new Intent(this, SettingsActivity.class)); return true;
             case 9: startActivity(new Intent(this, TrashActivity.class)); return true;
+            case 10: exportCsv(); return true;
             case 8: startActivity(new Intent(this, SearchActivity.class).putExtra(SearchActivity.EXTRA_SENT, true)); return true;
         }
         return super.onOptionsItemSelected(item);
@@ -512,6 +558,8 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ adapters
     private class ThreadAdapter extends BaseAdapter {
+        private final List<Sms.Thread> threads;
+        ThreadAdapter(List<Sms.Thread> data) { threads = data; }
         @Override public int getCount() { return threads.size(); }
         @Override public Object getItem(int i) { return threads.get(i); }
         @Override public long getItemId(int i) { return threads.get(i).id; }
@@ -593,63 +641,255 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ transactions
+    private long[] monthRange() {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.set(java.util.Calendar.DAY_OF_MONTH, 1);
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        cal.set(java.util.Calendar.MINUTE, 0);
+        cal.set(java.util.Calendar.SECOND, 0);
+        cal.set(java.util.Calendar.MILLISECOND, 0);
+        cal.add(java.util.Calendar.MONTH, txnMonth);
+        long start = cal.getTimeInMillis();
+        cal.add(java.util.Calendar.MONTH, 1);
+        return new long[]{start, cal.getTimeInMillis()};
+    }
+
+    private boolean matchesQuery(Txn x) {
+        if (txnQuery.isEmpty()) return true;
+        String q = txnQuery.toLowerCase(java.util.Locale.ROOT);
+        String digits = q.replaceAll("[^0-9.]", "");
+        if (x.party.toLowerCase(java.util.Locale.ROOT).contains(q) || x.bank.toLowerCase(java.util.Locale.ROOT).contains(q)
+                || x.account.contains(q) || x.body.toLowerCase(java.util.Locale.ROOT).contains(q)) return true;
+        return !digits.isEmpty() && (x.amountText.replace(",", "").startsWith(digits)
+                || String.valueOf((long) x.amount).equals(digits));
+    }
+
+    /** Transactions in the chosen month (or all months while searching), filtered by All / Credited / Debited. */
     private List<Txn> filteredTxns() {
-        if (txnFilter == 0) return txns;
+        long[] r = monthRange();
         List<Txn> out = new ArrayList<>();
-        for (Txn t : txns) if (t.credit == (txnFilter == 1)) out.add(t);
+        for (Txn x : txns) {
+            if (txnQuery.isEmpty() && (x.date < r[0] || x.date >= r[1])) continue;
+            if (!matchesQuery(x)) continue;
+            if (txnFilter != 0 && x.credit != (txnFilter == 1)) continue;
+            out.add(x);
+        }
         return out;
     }
 
-    private void showTxn(Txn t) {
+    private EditText txnSearch;
+
+    /** Month switcher, totals, top spends, search box and filter chips above the transaction list. */
+    private void buildTxnPanel() {
+        Context c = this;
+        if (txnSearch == null) {
+            txnSearch = new EditText(c);
+            txnSearch.setHint(t("Search amount, name or bank"));
+            txnSearch.setSingleLine();
+            txnSearch.setTextSize(14);
+            txnSearch.setTextColor(Ui.text(c));
+            txnSearch.setHintTextColor(Ui.subtext(c));
+            txnSearch.setBackground(Ui.rounded(Ui.surface(c), Ui.dp(c, 20)));
+            txnSearch.setPadding(Ui.dp(c, 14), Ui.dp(c, 8), Ui.dp(c, 14), Ui.dp(c, 8));
+            txnSearch.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int d) { }
+                @Override public void afterTextChanged(android.text.Editable e) {
+                    txnQuery = e.toString().trim();
+                    buildTxnPanel();
+                }
+            });
+        }
+        txnPanel.removeAllViews();
+        txnPanel.setPadding(Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 12), Ui.dp(c, 4));
+        long[] r = monthRange();
+
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Ui.dp(c, 14), Ui.dp(c, 8), Ui.dp(c, 14), Ui.dp(c, 10));
+        card.setBackground(Ui.rounded(Ui.surface(c), Ui.dp(c, 16)));
+        LinearLayout nav = new LinearLayout(c);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        TextView prev = navButton("◀");
+        prev.setOnClickListener(v -> { txnMonth--; buildTxnPanel(); });
+        TextView month = new TextView(c);
+        month.setText(txnQuery.isEmpty() ? android.text.format.DateFormat.format("MMMM yyyy", r[0]) : "Search results (all months)");
+        month.setGravity(Gravity.CENTER);
+        month.setTypeface(null, Typeface.BOLD);
+        month.setTextColor(Ui.text(c));
+        TextView next = navButton("▶");
+        next.setAlpha(txnMonth < 0 ? 1f : 0.3f);
+        next.setOnClickListener(v -> { if (txnMonth < 0) { txnMonth++; buildTxnPanel(); } });
+        nav.addView(prev);
+        nav.addView(month, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        nav.addView(next);
+        card.addView(nav);
+
+        double in = 0, out = 0;
+        java.util.Map<String, Double> spends = new java.util.HashMap<>();
+        for (Txn x : txns) {
+            if (txnQuery.isEmpty() ? (x.date < r[0] || x.date >= r[1]) : !matchesQuery(x)) continue;
+            if (x.credit) in += x.amount;
+            else {
+                out += x.amount;
+                String k = x.party.isEmpty() ? x.bank : x.party;
+                spends.put(k, (spends.containsKey(k) ? spends.get(k) : 0) + x.amount);
+            }
+        }
+        LinearLayout nums = new LinearLayout(c);
+        nums.addView(stat(t("Credited"), "+ " + Txn.money(in), Ui.CREDIT), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        nums.addView(stat(t("Debited"), "− " + Txn.money(out), Ui.DEBIT), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        card.addView(nums);
+        if (!spends.isEmpty()) {
+            List<java.util.Map.Entry<String, Double>> top = new ArrayList<>(spends.entrySet());
+            java.util.Collections.sort(top, (a, b) -> Double.compare(b.getValue(), a.getValue()));
+            StringBuilder sb = new StringBuilder(t("Top spends")).append(": ");
+            for (int i = 0; i < Math.min(3, top.size()); i++) {
+                if (i > 0) sb.append("  ·  ");
+                sb.append(top.get(i).getKey()).append(' ').append(Txn.money(top.get(i).getValue()));
+            }
+            TextView tv = new TextView(c);
+            tv.setText(sb.toString());
+            tv.setTextSize(12);
+            tv.setTextColor(Ui.subtext(c));
+            tv.setPadding(0, Ui.dp(c, 6), 0, 0);
+            card.addView(tv);
+        }
+        txnPanel.addView(card);
+
+        if (txnSearch.getParent() != null) ((ViewGroup) txnSearch.getParent()).removeView(txnSearch);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(0, Ui.dp(c, 8), 0, 0);
+        txnPanel.addView(txnSearch, slp);
+
+        LinearLayout chips = new LinearLayout(c);
+        chips.setPadding(0, Ui.dp(c, 8), 0, 0);
+        String[] names = {t("All"), t("Credited"), t("Debited")};
+        for (int i = 0; i < 3; i++) {
+            int which = i;
+            TextView chip = new TextView(c);
+            chip.setText(names[i]);
+            chip.setTextSize(13);
+            chip.setPadding(Ui.dp(c, 14), Ui.dp(c, 6), Ui.dp(c, 14), Ui.dp(c, 6));
+            boolean on = txnFilter == i;
+            chip.setTextColor(on ? 0xFFFFFFFF : Ui.text(c));
+            chip.setBackground(Ui.rounded(on ? Ui.TXN_ACCENT : Ui.surface(c), Ui.dp(c, 16)));
+            chip.setOnClickListener(v -> { txnFilter = which; buildTxnPanel(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, Ui.dp(c, 8), 0);
+            chips.addView(chip, lp);
+        }
+        txnPanel.addView(chips);
+        txnAdapter.notifyDataSetChanged();
+        emptyView.setText(txns.isEmpty() ? t("No bank credit or debit messages found yet.") : "No transactions here");
+    }
+
+    private TextView navButton(String s) {
+        TextView b = new TextView(this);
+        b.setText(s);
+        b.setTextColor(Ui.TXN_ACCENT);
+        b.setTextSize(16);
+        b.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        return b;
+    }
+
+    private View stat(String label, String value, int color) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(0, Ui.dp(this, 4), 0, 0);
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(18);
+        v.setTypeface(null, Typeface.BOLD);
+        v.setTextColor(color);
+        TextView k = new TextView(this);
+        k.setText(label);
+        k.setTextSize(12);
+        k.setTextColor(Ui.subtext(this));
+        l.addView(v);
+        l.addView(k);
+        return l;
+    }
+
+    private void showTxn(Txn x) {
         StringBuilder sb = new StringBuilder();
-        sb.append(t.credit ? "Credited " : "Debited ").append(Txn.money(t.amount)).append('\n');
-        if (!t.party.isEmpty()) sb.append(t.credit ? "From: " : "To: ").append(t.party).append('\n');
-        if (!t.account.isEmpty()) sb.append("Account / card: ").append(t.account).append('\n');
-        if (!t.balance.isEmpty()) sb.append("Balance after: ₹").append(t.balance).append('\n');
-        sb.append("Date: ").append(Ui.fullTime(this, t.date)).append("\n\n").append(t.body);
-        new AlertDialog.Builder(this).setTitle(t.bank)
+        sb.append(x.credit ? t("Credited") : t("Debited")).append(' ').append(Txn.money(x.amount)).append('\n');
+        if (!x.party.isEmpty()) sb.append(x.credit ? "From: " : "To: ").append(x.party).append('\n');
+        if (!x.account.isEmpty()) sb.append("Account / card: ").append(x.account).append('\n');
+        if (!x.balance.isEmpty()) sb.append("Balance after: ₹").append(x.balance).append('\n');
+        sb.append("Date: ").append(Ui.fullTime(this, x.date)).append("\n\n").append(x.body);
+        new AlertDialog.Builder(this).setTitle(x.bank)
                 .setMessage(sb.toString())
-                .setPositiveButton("Open conversation", (d, w) -> startActivity(new Intent(this, ConversationActivity.class)
-                        .putExtra(ConversationActivity.EXTRA_THREAD, t.threadId)
-                        .putExtra(ConversationActivity.EXTRA_SCROLL_TO, "s" + t.smsId)))
-                .setNegativeButton("Close", null).show();
+                .setPositiveButton(t("Open conversation"), (d, w) -> startActivity(new Intent(this, ConversationActivity.class)
+                        .putExtra(ConversationActivity.EXTRA_THREAD, x.threadId)
+                        .putExtra(ConversationActivity.EXTRA_SCROLL_TO, "s" + x.smsId)))
+                .setNegativeButton(t("Close"), null).show();
+    }
+
+    private void exportCsv() {
+        if (txns.isEmpty()) { Toast.makeText(this, t("No bank credit or debit messages found yet."), Toast.LENGTH_SHORT).show(); return; }
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
+                .putExtra(Intent.EXTRA_TITLE, "sms-hub-transactions-" + android.text.format.DateFormat.format("yyyy-MM-dd", System.currentTimeMillis()) + ".csv");
+        try { startActivityForResult(i, REQ_CSV); }
+        catch (Exception e) { Toast.makeText(this, "No file app found to save the CSV", Toast.LENGTH_LONG).show(); }
+    }
+
+    private static String csv(String v) { return "\"" + (v == null ? "" : v.replace("\"", "\"\"").replace('\n', ' ')) + "\""; }
+
+    private void writeCsv(Uri dest) {
+        List<Txn> all = new ArrayList<>(txns);
+        bg.execute(() -> {
+            StringBuilder sb = new StringBuilder("Date,Type,Amount (INR),Paid to / received from,Bank,Account,Balance after,Message\n");
+            for (Txn x : all) {
+                sb.append(csv(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", x.date).toString())).append(',')
+                        .append(csv(x.credit ? "Credit" : "Debit")).append(',')
+                        .append(String.format(java.util.Locale.ROOT, "%.2f", x.amount)).append(',')
+                        .append(csv(x.party)).append(',').append(csv(x.bank)).append(',')
+                        .append(csv(x.account.replace("••", "XX"))).append(',')
+                        .append(csv(x.balance.replace(",", ""))).append(',').append(csv(x.body)).append('\n');
+            }
+            boolean ok = false;
+            try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {
+                if (os != null) { os.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}); os.write(sb.toString().getBytes("UTF-8")); ok = true; }
+            } catch (Exception ignored) { }
+            boolean fok = ok;
+            ui.post(() -> Toast.makeText(this, fok ? "Saved " + all.size() + " transactions" : "Couldn't save the file", Toast.LENGTH_LONG).show());
+        });
     }
 
     private class TxnAdapter extends BaseAdapter {
-        @Override public int getCount() { return txns.isEmpty() ? 0 : filteredTxns().size() + 1; }
+        @Override public int getCount() { return filteredTxns().size(); }
         @Override public Object getItem(int i) { return i; }
         @Override public long getItemId(int i) { return i; }
-        @Override public int getViewTypeCount() { return 2; }
-        @Override public int getItemViewType(int i) { return i == 0 ? 0 : 1; }
 
         @Override
         public View getView(int pos, View convert, ViewGroup parent) {
             Context c = MainActivity.this;
-            int p = Ui.dp(c, 14);
-            if (pos == 0) return summary();
-            Txn t = filteredTxns().get(pos - 1);
+            List<Txn> list = filteredTxns();
+            if (pos >= list.size()) return new View(c);
+            Txn x = list.get(pos);
             LinearLayout row = new LinearLayout(c);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(Ui.dp(c, 16), Ui.dp(c, 10), Ui.dp(c, 16), Ui.dp(c, 10));
             TextView icon = new TextView(c);
-            icon.setText(t.credit ? "↓" : "↑");
+            icon.setText(x.credit ? "↓" : "↑");
             icon.setTextSize(20);
             icon.setGravity(Gravity.CENTER);
-            icon.setTextColor(t.credit ? Ui.CREDIT : Ui.DEBIT);
+            icon.setTextColor(x.credit ? Ui.CREDIT : Ui.DEBIT);
             icon.setBackground(Ui.rounded(Ui.surface(c), Ui.dp(c, 22)));
             row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 44)));
             LinearLayout mid = new LinearLayout(c);
             mid.setOrientation(LinearLayout.VERTICAL);
-            mid.setPadding(p, 0, Ui.dp(c, 8), 0);
+            mid.setPadding(Ui.dp(c, 14), 0, Ui.dp(c, 8), 0);
             TextView title = new TextView(c);
-            title.setText(!t.party.isEmpty() ? t.party : (t.credit ? "Money received" : "Money spent"));
+            title.setText(!x.party.isEmpty() ? x.party : (x.credit ? t("Money received") : t("Money spent")));
             title.setTextSize(15);
             title.setSingleLine();
             title.setEllipsize(TextUtils.TruncateAt.END);
             title.setTextColor(Ui.text(c));
             mid.addView(title);
             TextView sub = new TextView(c);
-            sub.setText(t.bank + (t.account.isEmpty() ? "" : " " + t.account) + "  ·  " + Ui.shortTime(c, t.date));
+            sub.setText(x.bank + (x.account.isEmpty() ? "" : " " + x.account) + "  ·  " + Ui.shortTime(c, x.date));
             sub.setTextSize(12);
             sub.setSingleLine();
             sub.setTextColor(Ui.subtext(c));
@@ -659,89 +899,20 @@ public class MainActivity extends Activity {
             right.setOrientation(LinearLayout.VERTICAL);
             right.setGravity(Gravity.END);
             TextView amt = new TextView(c);
-            amt.setText((t.credit ? "+ " : "− ") + Txn.money(t.amount));
+            amt.setText((x.credit ? "+ " : "− ") + Txn.money(x.amount));
             amt.setTextSize(16);
             amt.setTypeface(null, Typeface.BOLD);
-            amt.setTextColor(t.credit ? Ui.CREDIT : Ui.DEBIT);
+            amt.setTextColor(x.credit ? Ui.CREDIT : Ui.DEBIT);
             right.addView(amt);
-            if (!t.balance.isEmpty()) {
+            if (!x.balance.isEmpty()) {
                 TextView bal = new TextView(c);
-                bal.setText("Bal ₹" + t.balance);
+                bal.setText("Bal ₹" + x.balance);
                 bal.setTextSize(11);
                 bal.setTextColor(Ui.subtext(c));
                 right.addView(bal);
             }
             row.addView(right);
             return row;
-        }
-
-        private View summary() {
-            Context c = MainActivity.this;
-            java.util.Calendar cal = java.util.Calendar.getInstance();
-            cal.set(java.util.Calendar.DAY_OF_MONTH, 1);
-            cal.set(java.util.Calendar.HOUR_OF_DAY, 0);
-            cal.set(java.util.Calendar.MINUTE, 0);
-            cal.set(java.util.Calendar.SECOND, 0);
-            long monthStart = cal.getTimeInMillis();
-            double in = 0, out = 0;
-            for (Txn t : txns) if (t.date >= monthStart) { if (t.credit) in += t.amount; else out += t.amount; }
-
-            LinearLayout box = new LinearLayout(c);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setPadding(Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 12), Ui.dp(c, 4));
-            LinearLayout card = new LinearLayout(c);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(Ui.dp(c, 16), Ui.dp(c, 12), Ui.dp(c, 16), Ui.dp(c, 12));
-            card.setBackground(Ui.rounded(Ui.surface(c), Ui.dp(c, 16)));
-            TextView h = new TextView(c);
-            h.setText("This month (" + android.text.format.DateFormat.format("MMMM", monthStart) + ")");
-            h.setTextColor(Ui.subtext(c));
-            h.setTextSize(12);
-            card.addView(h);
-            LinearLayout nums = new LinearLayout(c);
-            nums.addView(stat("Credited", "+ " + Txn.money(in), Ui.CREDIT), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            nums.addView(stat("Debited", "− " + Txn.money(out), Ui.DEBIT), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            card.addView(nums);
-            box.addView(card);
-
-            LinearLayout chips = new LinearLayout(c);
-            chips.setPadding(0, Ui.dp(c, 8), 0, 0);
-            String[] names = {"All", "Credited", "Debited"};
-            for (int i = 0; i < 3; i++) {
-                int which = i;
-                TextView chip = new TextView(c);
-                chip.setText(names[i]);
-                chip.setTextSize(13);
-                chip.setPadding(Ui.dp(c, 14), Ui.dp(c, 6), Ui.dp(c, 14), Ui.dp(c, 6));
-                boolean on = txnFilter == i;
-                chip.setTextColor(on ? 0xFFFFFFFF : Ui.text(c));
-                chip.setBackground(Ui.rounded(on ? Ui.TXN_ACCENT : Ui.surface(c), Ui.dp(c, 16)));
-                chip.setOnClickListener(v -> { txnFilter = which; notifyDataSetChanged(); });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.setMargins(0, 0, Ui.dp(c, 8), 0);
-                chips.addView(chip, lp);
-            }
-            box.addView(chips);
-            return box;
-        }
-
-        private View stat(String label, String value, int color) {
-            Context c = MainActivity.this;
-            LinearLayout l = new LinearLayout(c);
-            l.setOrientation(LinearLayout.VERTICAL);
-            l.setPadding(0, Ui.dp(c, 6), 0, 0);
-            TextView v = new TextView(c);
-            v.setText(value);
-            v.setTextSize(18);
-            v.setTypeface(null, Typeface.BOLD);
-            v.setTextColor(color);
-            TextView k = new TextView(c);
-            k.setText(label);
-            k.setTextSize(12);
-            k.setTextColor(Ui.subtext(c));
-            l.addView(v);
-            l.addView(k);
-            return l;
         }
     }
 

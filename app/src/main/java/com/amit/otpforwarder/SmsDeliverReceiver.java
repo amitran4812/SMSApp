@@ -56,6 +56,15 @@ public class SmsDeliverReceiver extends BroadcastReceiver {
             Notifier.otp(c, id, threadId, from, code, body);
             return;
         }
+        Store st = Store.get(c);
+        boolean promo = !st.has(Store.NOT_SPAM, threadId) && (st.has(Store.SPAM, threadId) || Promo.looksPromo(from, body));
+        if (promo && Prefs.get(c).getBoolean("block_promos", false)) {
+            // "Block all promotional senders": straight to the Deleted messages bin, no notification.
+            st.addTrash(from, body, System.currentTimeMillis(), Telephony.Sms.MESSAGE_TYPE_INBOX, sub, false);
+            Sms.deleteMessage(c, uri);
+            return;
+        }
+        if (promo && !Prefs.get(c).getBoolean("notify_promos", false)) return; // ads arrive quietly in the Spam tab
         if (ConversationActivity.visibleThread == threadId) return; // chat is open on screen
         if (!Store.get(c).has(Store.MUTED, threadId)) Notifier.message(c, threadId, from, body, false);
     }

@@ -23,6 +23,7 @@ final class Ui {
     static final int OTP_ACCENT = 0xFF0F9D74;
     static final int DANGER = 0xFFD93025;
     static final int TXN_ACCENT = 0xFF7C3AED;
+    static final int SPAM_ACCENT = 0xFFB45309;
     static final int CREDIT = 0xFF13894A;
     static final int DEBIT = 0xFFD93025;
     private static final int[] AVATAR_COLORS = {
@@ -113,8 +114,8 @@ final class Ui {
     static String time(Context c, long ms) { return DateFormat.getTimeFormat(c).format(ms); }
 
     static String dayHeader(Context c, long ms) {
-        if (DateUtils.isToday(ms)) return "Today";
-        if (DateUtils.isToday(ms + DateUtils.DAY_IN_MILLIS)) return "Yesterday";
+        if (DateUtils.isToday(ms)) return L.t(c, "Today");
+        if (DateUtils.isToday(ms + DateUtils.DAY_IN_MILLIS)) return L.t(c, "Yesterday");
         Calendar now = Calendar.getInstance();
         Calendar t = Calendar.getInstance();
         t.setTimeInMillis(ms);

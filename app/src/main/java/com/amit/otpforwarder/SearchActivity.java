@@ -26,7 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Search all messages and contacts, or (with EXTRA_STARRED) list starred messages. */
-public class SearchActivity extends Activity {
+public class SearchActivity extends BaseActivity {
     static final String EXTRA_STARRED = "starred", EXTRA_SENT = "sent";
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());

@@ -24,7 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Deleted messages bin: items stay 20 days, then are removed for good. Restore or delete forever. */
-public class TrashActivity extends Activity {
+public class TrashActivity extends BaseActivity {
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Store.Trashed> items = new ArrayList<>();

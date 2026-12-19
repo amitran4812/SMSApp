@@ -34,7 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Start a chat: search contacts or type a number. "Create group" lets you pick several people. */
-public class NewConversationActivity extends Activity {
+public class NewConversationActivity extends BaseActivity {
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<String[]> all = new ArrayList<>();   // {name, number}

@@ -19,11 +19,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /** App settings: OTP auto-delete, delivery reports, notifications, blocked numbers, default SMS app. */
-public class SettingsActivity extends Activity {
+public class SettingsActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        setTitle("Settings");
+        setTitle(t("Settings"));
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.bg(this));
@@ -33,14 +33,34 @@ public class SettingsActivity extends Activity {
         root.setPadding(p, Ui.dp(this, 8), p, p);
         scroll.addView(root);
 
-        header(root, "OTP section");
+        header(root, t("Language & text size"));
+        Button langBtn = new Button(this);
+        langBtn.setAllCaps(false);
+        langBtn.setText(t("Language") + ": " + L.NAMES[java.util.Arrays.asList(L.CODES).indexOf(L.lang(this))]);
+        langBtn.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(t("Language"))
+                .setItems(L.NAMES, (d, w) -> { Prefs.get(this).edit().putString("lang", L.CODES[w]).apply(); recreate(); }).show());
+        root.addView(langBtn);
+        String[] sizeNames = {"Small", "Normal", "Large", "Extra large", "Huge"};
+        float[] sizes = {0.9f, 1f, 1.15f, 1.3f, 1.5f};
+        int cur = 1;
+        for (int i = 0; i < sizes.length; i++) if (Math.abs(sizes[i] - BaseActivity.textScale(this)) < 0.01f) cur = i;
+        Button sizeBtn = new Button(this);
+        sizeBtn.setAllCaps(false);
+        sizeBtn.setText(t("Text size") + ": " + sizeNames[cur]);
+        sizeBtn.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(t("Text size"))
+                .setItems(sizeNames, (d, w) -> { Prefs.get(this).edit().putFloat("text_scale", sizes[w]).apply(); recreate(); }).show());
+        root.addView(sizeBtn);
+        hint(root, "Hindi covers the main screens and buttons; a few rarely seen messages stay in English. "
+                + "Text size adds to your phone's own font size setting. Messages in any language display and send normally.");
+
+        header(root, t("OTP section"));
         Switch auto = toggle(root, "Auto-delete OTP messages 24 hours after they arrive", "otp_autodelete", true);
         auto.setOnCheckedChangeListener((v, on) -> Prefs.get(this).edit().putBoolean("otp_autodelete", on).apply());
         hint(root, "Only messages this app recognised as OTPs are deleted. Use \"Keep\" on an OTP to save it.");
         button(root, "Also delete older OTPs already on this phone…", v -> cleanOld());
 
         if (Sender.dualSim(this)) {
-            header(root, "SIM cards");
+            header(root, t("SIM cards"));
             Button simBtn = new Button(this);
             simBtn.setAllCaps(false);
             simBtn.setText(simText());
@@ -50,7 +70,18 @@ public class SettingsActivity extends Activity {
                     + "for one chat with the SIM button next to Send. Notification replies use the SIM last used in that chat.");
         }
 
-        header(root, "Messages");
+        header(root, t("Spam filter"));
+        Switch np = toggle(root, "Notify me for promotional messages", "notify_promos", false);
+        np.setOnCheckedChangeListener((v, on) -> Prefs.get(this).edit().putBoolean("notify_promos", on).apply());
+        Switch bp = toggle(root, "Block all promotional senders", "block_promos", false);
+        bp.setOnCheckedChangeListener((v, on) -> Prefs.get(this).edit().putBoolean("block_promos", on).apply());
+        hint(root, "Ads and offers from business senders go to the Spam tab without a notification. With blocking on, new ones "
+                + "go straight to Deleted messages (kept 20 days). OTPs and bank transactions are never treated as spam. "
+                + "Long-press a chat to mark it Spam or Not spam.");
+        button(root, "Move all current spam to Deleted messages…", v -> clearSpam());
+
+        header(root, t("Messages"));
+        button(root, t("Edit quick replies"), v -> ConversationActivity.editTemplates(this));
         Switch dr = toggle(root, "Ask for delivery reports", "delivery_reports", true);
         dr.setOnCheckedChangeListener((v, on) -> Prefs.get(this).edit().putBoolean("delivery_reports", on).apply());
         button(root, "Notification settings", v -> {
@@ -74,9 +105,9 @@ public class SettingsActivity extends Activity {
         });
         hint(root, "To go back to your old messaging app, pick it here. Your messages stay on the phone and show up in either app.");
 
-        header(root, "Updates");
+        header(root, t("Updates"));
         hint(root, "Installed version: " + Updater.installedVersion(this) + ". Updates come from github.com/" + Updater.REPO + " releases.");
-        button(root, "Check for updates", v -> Updater.check(this, true));
+        button(root, t("Check for updates"), v -> Updater.check(this, true));
         Switch au = toggle(root, "Check for updates automatically (once a day)", "auto_update_check", true);
         au.setOnCheckedChangeListener((v, on) -> Prefs.get(this).edit().putBoolean("auto_update_check", on).apply());
 
@@ -102,6 +133,25 @@ public class SettingsActivity extends Activity {
                     Sender.setSimSetting(this, w == 0 ? -1 : sims.get(w - 1).getSubscriptionId());
                     b.setText(simText());
                 }).show();
+    }
+
+    private void clearSpam() {
+        if (!Sms.isDefault(this)) { Toast.makeText(this, "Set this app as default SMS app first", Toast.LENGTH_LONG).show(); return; }
+        new Thread(() -> {
+            Store st = Store.get(this);
+            java.util.List<Sms.Thread> spam = new java.util.ArrayList<>();
+            for (Sms.Thread th : Sms.threads(this)) if (!th.pinned && Promo.isSpamThread(st, th)) spam.add(th);
+            runOnUiThread(() -> {
+                if (spam.isEmpty()) { Toast.makeText(this, "No spam chats found", Toast.LENGTH_SHORT).show(); return; }
+                new AlertDialog.Builder(this).setTitle("Move " + spam.size() + " spam chats to Deleted messages?")
+                        .setMessage("You can restore them from Deleted messages for 20 days.")
+                        .setPositiveButton("Move", (d, w) -> new Thread(() -> {
+                            for (Sms.Thread th : spam) Sms.trashThread(this, th.id);
+                            runOnUiThread(() -> Toast.makeText(this, "Done", Toast.LENGTH_SHORT).show());
+                        }).start())
+                        .setNegativeButton("Cancel", null).show();
+            });
+        }).start();
     }
 
     private void cleanOld() {

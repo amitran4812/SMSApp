@@ -1,6 +1,6 @@
 {
-  "version": "2.5",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.5.apk",
-  "size": 106232,
-  "notes": "New Deleted messages bin (menu): messages and chats you delete stay there for 20 days so you can restore them, then are removed for good. Also includes dual SIM choice, Transactions and Sent messages."
+  "version": "2.6",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.6.apk",
+  "size": 119732,
+  "notes": "Transactions: month-by-month totals, top spends, search by amount/name/bank, CSV export (menu). New Spam tab for ads, with Not spam and Block all promotional senders. Smart buttons in messages: copy order/tracking IDs, Call, Open link, Show on map, Email. Quick replies (⚡ next to the text box). Hindi language and text size in Settings."
 }
