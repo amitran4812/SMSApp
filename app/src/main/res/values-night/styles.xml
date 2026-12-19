@@ -1,0 +1,8 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material">
+        <item name="android:colorPrimary">#1E2227</item>
+        <item name="android:colorPrimaryDark">#121417</item>
+        <item name="android:colorAccent">#8AB4F8</item>
+        <item name="android:windowBackground">#121417</item>
+    </style>
+</resources>

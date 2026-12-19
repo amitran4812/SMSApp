@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.amit.otpforwarder'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.amit.otpforwarder'
+        minSdk 24
+        targetSdk 35
+        versionCode 3
+        versionName '2.1'
+    }
+    signingConfigs {
+        // Fixed key so future versions install over this one without uninstalling.
+        fixed {
+            storeFile rootProject.file('app-signing.jks')
+            storePassword 'smshub123'
+            keyAlias 'smshub'
+            keyPassword 'smshub123'
+        }
+    }
+    // The key file is kept out of the public repo. Without it, builds use the normal debug key
+    // (those APKs can't update an installed release build).
+    def hasKey = rootProject.file('app-signing.jks').exists()
+    buildTypes {
+        debug { if (hasKey) signingConfig signingConfigs.fixed }
+        release { signingConfig hasKey ? signingConfigs.fixed : signingConfigs.debug; minifyEnabled false }
+    }
+    lint { abortOnError false; checkReleaseBuilds false }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
