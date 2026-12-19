@@ -236,9 +236,8 @@ public class ConversationActivity extends Activity {
 
         List<SubscriptionInfo> sims = Sender.sims(this);
         if (sims.size() > 1) {
-            subId = SmsManager.getDefaultSmsSubscriptionId();
-            if (subId < 0) subId = sims.get(0).getSubscriptionId();
-            simButton = smallButton(Sender.simLabel(this, subId));
+            subId = Sender.fixedSim(this); // -1 = ask before each send
+            simButton = smallButton(subId >= 0 ? Sender.simLabel(this, subId) : "SIM ?");
             simButton.setTextSize(12);
             simButton.setOnClickListener(v -> chooseSim());
             bar.addView(simButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 48)));
@@ -290,10 +289,20 @@ public class ConversationActivity extends Activity {
             SubscriptionInfo s = sims.get(i);
             names[i] = "SIM " + (s.getSimSlotIndex() + 1) + "  ·  " + s.getDisplayName();
         }
-        new AlertDialog.Builder(this).setTitle("Send from").setItems(names, (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("Send from (this chat, until you leave it)").setItems(names, (d, w) -> {
             subId = sims.get(w).getSubscriptionId();
             simButton.setText(Sender.simLabel(this, subId));
         }).show();
+    }
+
+    /** "Ask every time": pick a SIM for this one message, then send. */
+    private void askSimThen(java.util.function.IntConsumer then) {
+        List<SubscriptionInfo> sims = Sender.sims(this);
+        String[] names = new String[sims.size()];
+        for (int i = 0; i < sims.size(); i++) names[i] = Sender.simName(sims.get(i));
+        new AlertDialog.Builder(this).setTitle("Send from which SIM?")
+                .setItems(names, (d, w) -> then.accept(sims.get(w).getSubscriptionId()))
+                .setNegativeButton("Cancel", null).show();
     }
 
     // ------------------------------------------------------------------ data
@@ -336,7 +345,6 @@ public class ConversationActivity extends Activity {
                 items.clear();
                 items.addAll(out);
                 adapter.notifyDataSetChanged();
-                if (simButton != null && lastSub >= 0 && !simPicked) { subId = lastSub; simButton.setText(Sender.simLabel(this, subId)); simPicked = true; }
                 if (scrollTo != null) {
                     for (int i = 0; i < items.size(); i++) {
                         Object o = items.get(i);
@@ -366,9 +374,14 @@ public class ConversationActivity extends Activity {
         if (text.isEmpty() && attachment == null) return;
         if (addresses.isEmpty()) { Toast.makeText(this, "No recipient", Toast.LENGTH_SHORT).show(); return; }
         if (!ensureDefault()) return;
+        if (subId < 0 && Sender.dualSim(this)) { askSimThen(s -> send(scheduleAt, s)); return; }
+        send(scheduleAt, subId);
+    }
+
+    private void send(long scheduleAt, int sub) {
+        String text = input.getText().toString().trim();
         Uri img = attachment;
         List<String> to = new ArrayList<>(addresses);
-        int sub = subId;
         input.setText("");
         setAttachment(null);
         if (threadId >= 0) Store.get(this).setDraft(threadId, "");
@@ -432,7 +445,10 @@ public class ConversationActivity extends Activity {
         if (m.type == Telephony.Sms.MESSAGE_TYPE_FAILED) {
             new AlertDialog.Builder(this).setTitle("Message not sent")
                     .setItems(new String[]{"Retry", "Delete"}, (d, w) -> {
-                        if (w == 0 && ensureDefault()) bg.execute(() -> Sender.retry(this, m));
+                        if (w == 0 && ensureDefault()) {
+                        if (Sender.dualSim(this) && subId < 0) askSimThen(s -> { m.subId = s; bg.execute(() -> Sender.retry(this, m)); });
+                        else { if (subId >= 0) m.subId = subId; bg.execute(() -> Sender.retry(this, m)); }
+                    }
                         else if (w == 1) bg.execute(() -> Sms.deleteMessage(this, m.uri()));
                     }).show();
         }

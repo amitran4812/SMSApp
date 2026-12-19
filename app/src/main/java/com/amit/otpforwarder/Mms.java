@@ -341,7 +341,8 @@ final class Mms {
     }
 
     // ------------------------------------------------------------------ sending
-    static void send(Context c, List<String> to, String text, Uri image, int subId) {
+    static void send(Context c, List<String> to, String text, Uri image, int requestedSub) {
+        int subId = Sender.resolveSim(c, requestedSub, -1);
         new Thread(() -> {
             byte[] jpeg = image == null ? null : jpegFrom(c, image);
             if (image != null && jpeg == null) { Notifier.failed(c, "picture could not be read"); return; }

@@ -39,7 +39,7 @@ public class NotificationActionReceiver extends BroadcastReceiver {
                     CharSequence text = in == null ? null : in.getCharSequence(KEY_TEXT);
                     if (text != null && text.toString().trim().length() > 0) {
                         List<String> to = Sms.threadAddresses(c, thread);
-                        if (!to.isEmpty()) Sender.send(c, to, text.toString().trim(), -1);
+                        if (!to.isEmpty()) Sender.send(c, to, text.toString().trim(), Sender.resolveSim(c, -1, thread));
                     }
                 }
                 Sms.markRead(c, thread);

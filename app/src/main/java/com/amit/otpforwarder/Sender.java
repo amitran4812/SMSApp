@@ -44,6 +44,63 @@ final class Sender {
         return "";
     }
 
+    // ---------------- SIM choice ----------------
+    /** Settings value: -1 = ask every time, otherwise the subscription id of the chosen SIM. */
+    static int simSetting(Context c) { return Prefs.get(c).getInt("send_sim", -1); }
+
+    static void setSimSetting(Context c, int subId) { Prefs.get(c).edit().putInt("send_sim", subId).apply(); }
+
+    static boolean dualSim(Context c) { return sims(c).size() > 1; }
+
+    static boolean simExists(Context c, int subId) {
+        for (SubscriptionInfo s : sims(c)) if (s.getSubscriptionId() == subId) return true;
+        return false;
+    }
+
+    /** SIM fixed in Settings, or -1 when the user wants to be asked (or the SIM was removed). */
+    static int fixedSim(Context c) {
+        int s = simSetting(c);
+        return s >= 0 && simExists(c, s) ? s : -1;
+    }
+
+    static String simName(SubscriptionInfo s) {
+        CharSequence n = s.getDisplayName();
+        return "SIM " + (s.getSimSlotIndex() + 1) + (n == null || n.length() == 0 ? "" : " · " + n);
+    }
+
+    static String simDescription(Context c, int subId) {
+        for (SubscriptionInfo s : sims(c)) if (s.getSubscriptionId() == subId) return simName(s);
+        return "Phone's default SIM";
+    }
+
+    /** SIM used last time you sent in this chat, or -1. */
+    static int lastSubInThread(Context c, long threadId) {
+        try (android.database.Cursor cur = c.getContentResolver().query(Sms.SMS, new String[]{"sub_id"},
+                "thread_id=? AND type=2", new String[]{"" + threadId}, "date DESC LIMIT 1")) {
+            if (cur != null && cur.moveToFirst() && !cur.isNull(0)) {
+                int s = cur.getInt(0);
+                if (simExists(c, s)) return s;
+            }
+        } catch (Exception ignored) { }
+        return -1;
+    }
+
+    /**
+     * For sends where nobody can be asked (notification reply, call reply, scheduled, forwarding):
+     * the SIM from Settings, else the one last used in this chat, else the phone's default, else SIM 1.
+     */
+    static int resolveSim(Context c, int requested, long threadId) {
+        if (requested >= 0 && simExists(c, requested)) return requested;
+        List<SubscriptionInfo> sims = sims(c);
+        if (sims.size() <= 1) return -1;
+        int f = fixedSim(c);
+        if (f >= 0) return f;
+        if (threadId >= 0) { int l = lastSubInThread(c, threadId); if (l >= 0) return l; }
+        int d = SmsManager.getDefaultSmsSubscriptionId();
+        if (d >= 0 && simExists(c, d)) return d;
+        return sims.get(0).getSubscriptionId();
+    }
+
     static boolean deliveryReports(Context c) { return Prefs.get(c).getBoolean("delivery_reports", true); }
 
     /** Sends to one or more recipients. Several recipients go as one group MMS, like other messaging apps. */
@@ -56,6 +113,7 @@ final class Sender {
     }
 
     static Uri sendSms(Context c, String address, String body, int subId) {
+        subId = resolveSim(c, subId, -1);
         ContentValues v = new ContentValues();
         v.put("address", address);
         v.put("body", body);
@@ -122,6 +180,6 @@ final class Sender {
         v.put("type", Telephony.Sms.MESSAGE_TYPE_OUTBOX);
         v.put("date", System.currentTimeMillis());
         try { c.getContentResolver().update(m.uri(), v, null, null); } catch (Exception ignored) { }
-        transmit(c, m.uri(), m.address, m.body, m.subId);
+        transmit(c, m.uri(), m.address, m.body, resolveSim(c, m.subId, m.threadId));
     }
 }

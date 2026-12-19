@@ -36,9 +36,9 @@ final class Forwarder {
     }
 
     static void send(Context c, String target, String text, String label) {
-        SmsManager sms = Build.VERSION.SDK_INT >= 31
-                ? c.getSystemService(SmsManager.class)
-                : SmsManager.getDefault();
+        // Forwarding happens on its own, so it can't ask: it uses the SIM chosen in Auto-forward settings.
+        int fs = Prefs.get(c).getInt("forward_sim", -1);
+        SmsManager sms = Sender.manager(c, Sender.resolveSim(c, Sender.simExists(c, fs) ? fs : -1, -1));
         ArrayList<String> parts = sms.divideMessage(text);
         ArrayList<PendingIntent> sentIntents = new ArrayList<>();
         for (int i = 0; i < parts.size(); i++) {

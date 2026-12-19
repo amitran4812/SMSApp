@@ -116,6 +116,26 @@ public class ForwardSettingsActivity extends Activity {
         keywordsEdit.setHint("e.g. OTP   (leave empty to forward everything from those senders)");
         root.addView(keywordsEdit);
 
+        if (Sender.dualSim(this)) {
+            label(root, "4. Send forwards from");
+            Button sim = new Button(this);
+            sim.setAllCaps(false);
+            sim.setText(forwardSimText());
+            sim.setOnClickListener(v -> {
+                java.util.List<android.telephony.SubscriptionInfo> sims = Sender.sims(this);
+                String[] names = new String[sims.size() + 1];
+                names[0] = "Phone's default SIM";
+                for (int i = 0; i < sims.size(); i++) names[i + 1] = Sender.simName(sims.get(i));
+                new AlertDialog.Builder(this).setTitle("Send forwards from")
+                        .setItems(names, (d, w) -> {
+                            Prefs.get(this).edit().putInt("forward_sim", w == 0 ? -1 : sims.get(w - 1).getSubscriptionId()).apply();
+                            sim.setText(forwardSimText());
+                        }).show();
+            });
+            root.addView(sim);
+            hint(root, "Forwarding happens automatically, so it can't ask. Pick the SIM that has an SMS pack.");
+        }
+
         button(root, "Save", v -> save());
         button(root, "Send a test message to this contact", v -> sendTest());
 
@@ -133,6 +153,11 @@ public class ForwardSettingsActivity extends Activity {
 
         scroll.setBackgroundColor(Ui.bg(this));
         setContentView(scroll);
+    }
+
+    private String forwardSimText() {
+        int s = Prefs.get(this).getInt("forward_sim", -1);
+        return Sender.simExists(this, s) ? Sender.simDescription(this, s) : "Phone's default SIM";
     }
 
     private void loadPrefs() {

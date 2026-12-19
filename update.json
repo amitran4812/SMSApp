@@ -1,6 +1,6 @@
 {
-  "version": "2.3",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.3.apk",
-  "size": 99184,
-  "notes": "New Transactions section: bank credited/debited messages with amount, account, who it was paid to or from, and this month's totals. New Sent messages list (menu). Sent messages in chats now show ✓ sent and ✓✓ delivered."
+  "version": "2.4",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.4.apk",
+  "size": 101480,
+  "notes": "Dual SIM: Settings > SIM cards lets you choose Ask every time (default), SIM 1 or SIM 2. Auto-forward has its own SIM choice. Also includes the Transactions section and Sent messages list."
 }

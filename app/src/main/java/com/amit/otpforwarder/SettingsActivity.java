@@ -39,6 +39,17 @@ public class SettingsActivity extends Activity {
         hint(root, "Only messages this app recognised as OTPs are deleted. Use \"Keep\" on an OTP to save it.");
         button(root, "Also delete older OTPs already on this phone…", v -> cleanOld());
 
+        if (Sender.dualSim(this)) {
+            header(root, "SIM cards");
+            Button simBtn = new Button(this);
+            simBtn.setAllCaps(false);
+            simBtn.setText(simText());
+            simBtn.setOnClickListener(v -> chooseSim(simBtn));
+            root.addView(simBtn);
+            hint(root, "With \"Ask every time\", the app asks which SIM before each message. You can also change the SIM "
+                    + "for one chat with the SIM button next to Send. Notification replies use the SIM last used in that chat.");
+        }
+
         header(root, "Messages");
         Switch dr = toggle(root, "Ask for delivery reports", "delivery_reports", true);
         dr.setOnCheckedChangeListener((v, on) -> Prefs.get(this).edit().putBoolean("delivery_reports", on).apply());
@@ -74,6 +85,23 @@ public class SettingsActivity extends Activity {
                 Uri.fromParts("package", getPackageName(), null))));
         hint(root, "Set Battery to Unrestricted. On Xiaomi, Realme, Oppo and Vivo phones also turn on Autostart.");
         setContentView(scroll);
+    }
+
+    private String simText() {
+        int s = Sender.fixedSim(this);
+        return "Send messages from: " + (s < 0 ? "Ask every time" : Sender.simDescription(this, s));
+    }
+
+    private void chooseSim(Button b) {
+        java.util.List<android.telephony.SubscriptionInfo> sims = Sender.sims(this);
+        String[] names = new String[sims.size() + 1];
+        names[0] = "Ask every time";
+        for (int i = 0; i < sims.size(); i++) names[i + 1] = Sender.simName(sims.get(i));
+        new AlertDialog.Builder(this).setTitle("Send messages from")
+                .setItems(names, (d, w) -> {
+                    Sender.setSimSetting(this, w == 0 ? -1 : sims.get(w - 1).getSubscriptionId());
+                    b.setText(simText());
+                }).show();
     }
 
     private void cleanOld() {
