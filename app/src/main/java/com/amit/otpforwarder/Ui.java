@@ -22,6 +22,9 @@ final class Ui {
     static final int PRIMARY = 0xFF2563EB;
     static final int OTP_ACCENT = 0xFF0F9D74;
     static final int DANGER = 0xFFD93025;
+    static final int TXN_ACCENT = 0xFF7C3AED;
+    static final int CREDIT = 0xFF13894A;
+    static final int DEBIT = 0xFFD93025;
     private static final int[] AVATAR_COLORS = {
             0xFF2563EB, 0xFF0F9D74, 0xFFE8710A, 0xFF9334E6, 0xFFD01884,
             0xFF1A8E9E, 0xFF5F6368, 0xFFB06000, 0xFF3F51B5, 0xFF00897B};

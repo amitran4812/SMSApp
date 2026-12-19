@@ -504,12 +504,12 @@ public class ConversationActivity extends Activity {
     private String statusText(Sms.Msg m) {
         if (m.schedId > 0) return "Scheduled " + Ui.fullTime(this, m.date);
         switch (m.type) {
-            case Telephony.Sms.MESSAGE_TYPE_OUTBOX: case Telephony.Sms.MESSAGE_TYPE_QUEUED: return "Sending…";
-            case Telephony.Sms.MESSAGE_TYPE_FAILED: return "Not sent. Tap to retry";
+            case Telephony.Sms.MESSAGE_TYPE_OUTBOX: case Telephony.Sms.MESSAGE_TYPE_QUEUED: return "🕓 Sending…";
+            case Telephony.Sms.MESSAGE_TYPE_FAILED: return "⚠ Not sent. Tap to retry";
             default:
-                if (m.status == Telephony.Sms.STATUS_COMPLETE) return "Delivered";
+                if (m.status == Telephony.Sms.STATUS_COMPLETE) return "✓✓ Delivered";
                 if (m.status == Telephony.Sms.STATUS_FAILED) return "Not delivered";
-                return "Sent";
+                return "✓ Sent";
         }
     }
 

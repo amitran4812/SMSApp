@@ -27,26 +27,27 @@ import java.util.concurrent.Executors;
 
 /** Search all messages and contacts, or (with EXTRA_STARRED) list starred messages. */
 public class SearchActivity extends Activity {
-    static final String EXTRA_STARRED = "starred";
+    static final String EXTRA_STARRED = "starred", EXTRA_SENT = "sent";
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Object[]> results = new ArrayList<>(); // {threadId(Long), title, body, date(Long), key}
     private final Adapter adapter = new Adapter();
     private TextView empty;
-    private boolean starred;
+    private boolean starred, sent;
     private int generation;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         starred = getIntent().getBooleanExtra(EXTRA_STARRED, false);
-        setTitle(starred ? "Starred messages" : "Search");
+        sent = getIntent().getBooleanExtra(EXTRA_SENT, false);
+        setTitle(sent ? "Sent messages" : starred ? "Starred messages" : "Search");
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.bg(this));
         int p = Ui.dp(this, 16);
-        if (!starred) {
+        if (!starred && !sent) {
             EditText q = new EditText(this);
             q.setHint("Search messages and people");
             q.setSingleLine();
@@ -79,11 +80,29 @@ public class SearchActivity extends Activity {
                     .putExtra(ConversationActivity.EXTRA_SCROLL_TO, (String) r[4]));
         });
         setContentView(root);
-        if (starred) loadStarred(); else empty.setText("Type to search");
+        if (sent) loadSent(); else if (starred) loadStarred(); else empty.setText("Type to search");
     }
 
     @Override
-    protected void onResume() { super.onResume(); if (starred) loadStarred(); }
+    protected void onResume() { super.onResume(); if (sent) loadSent(); else if (starred) loadStarred(); }
+
+    /** Everything you sent, newest first, with its delivery status. */
+    private void loadSent() {
+        bg.execute(() -> {
+            List<Object[]> out = new ArrayList<>();
+            try (Cursor c = getContentResolver().query(Sms.SMS, new String[]{"_id", "thread_id", "address", "body", "date", "type", "status"},
+                    "type IN (2,4,5,6)", null, "date DESC LIMIT 1000")) {
+                while (c != null && c.moveToNext()) {
+                    int type = c.getInt(5);
+                    int status = c.isNull(6) ? -1 : c.getInt(6);
+                    String tick = type == 5 ? "  ⚠ Not sent" : type != 2 ? "  🕓" : status == 0 ? "  ✓✓" : "  ✓";
+                    out.add(new Object[]{c.getLong(1), "To " + Contacts.name(this, c.getString(2)) + tick, c.getString(3),
+                            c.getLong(4), "s" + c.getLong(0)});
+                }
+            } catch (Exception ignored) { }
+            ui.post(() -> show(out, "You haven't sent any messages from this phone yet."));
+        });
+    }
 
     private void loadStarred() {
         bg.execute(() -> {
