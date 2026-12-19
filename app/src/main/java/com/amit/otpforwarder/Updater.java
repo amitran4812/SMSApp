@@ -29,13 +29,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * In-app updates from GitHub. Reads the latest release of the app's repository; if its tag
- * (e.g. "v2.2") is newer than the installed version, downloads the attached .apk and installs it.
+ * In-app updates from GitHub. Reads update.json from the repository's main branch
+ * ({"version": "2.2", "apk": "<url>", "notes": "..."}), or, if that file is missing, the latest
+ * GitHub release. If that version is newer than the installed one, downloads the .apk and installs it.
  */
 final class Updater {
     private Updater() {}
 
     static final String REPO = "amitran4812/SMSApp";
+    private static final String MANIFEST = "https://raw.githubusercontent.com/" + REPO + "/main/update.json";
     private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final long DAY = 24L * 60 * 60 * 1000;
 
@@ -67,6 +69,33 @@ final class Updater {
 
     /** Network call: returns the latest release if it is newer than this app, else null. */
     static Release fetchNewer(Context c) throws Exception {
+        Release r = fromManifest();
+        if (r == null) r = fromLatestRelease();
+        Prefs.get(c).edit().putLong("update_checked", System.currentTimeMillis()).apply();
+        if (r == null || r.apkUrl == null || r.apkUrl.isEmpty() || r.version.isEmpty()) return null;
+        return compare(r.version, installedVersion(c)) > 0 ? r : null;
+    }
+
+    private static Release fromManifest() throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(MANIFEST + "?t=" + System.currentTimeMillis() / 60000).openConnection();
+        con.setRequestProperty("User-Agent", "SMSHub-updater");
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(20000);
+        int code = con.getResponseCode();
+        if (code == 404) return null;
+        if (code != 200) throw new Exception("GitHub answered " + code);
+        String json;
+        try (InputStream in = con.getInputStream()) { json = read(in); }
+        JSONObject o = new JSONObject(json);
+        Release r = new Release();
+        r.version = o.optString("version", "").replaceAll("^[vV]", "");
+        r.apkUrl = o.optString("apk", "");
+        r.notes = o.optString("notes", "");
+        r.size = o.optLong("size", 0);
+        return r;
+    }
+
+    private static Release fromLatestRelease() throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(LATEST).openConnection();
         con.setRequestProperty("Accept", "application/vnd.github+json");
         con.setRequestProperty("User-Agent", "SMSHub-updater");
@@ -90,9 +119,7 @@ final class Updater {
                 break;
             }
         }
-        Prefs.get(c).edit().putLong("update_checked", System.currentTimeMillis()).apply();
-        if (r.apkUrl == null || r.version.isEmpty()) return null;
-        return compare(r.version, installedVersion(c)) > 0 ? r : null;
+        return r;
     }
 
     private static String read(InputStream in) throws Exception {

@@ -8,17 +8,17 @@ An Android SMS app with two sections:
 It also auto-forwards matching messages (for example Pluxee/Sodexo OTPs) to another number.
 
 ## Install
-Download the APK from the [latest release](../../releases/latest). Setup steps are in [SETUP.md](SETUP.md).
+Download the newest APK from [`releases/`](releases). Setup steps are in [SETUP.md](SETUP.md).
 
 ## Updates
-The app checks this repository's latest GitHub release once a day (and from Settings > Check for updates).
-If the release tag (for example `v2.2`) is newer than the installed version, it downloads the attached `.apk`
-and asks Android to install it.
+The app reads [`update.json`](update.json) from this repository once a day (and from Settings > Check for updates).
+If its `version` is newer than the installed one, it downloads the APK it points to (kept in [`releases/`](releases))
+and asks Android to install it. If `update.json` is missing, it falls back to the latest GitHub release.
 
 To publish an update:
 1. Raise `versionCode` and `versionName` in `app/build.gradle`.
 2. Build with `gradle assembleRelease` using the same signing key as before (`app-signing.jks`, kept out of this repo).
-3. Create a GitHub release tagged `v<versionName>` and attach the APK.
+3. Add the APK to `releases/` and update `version`, `apk`, `size` and `notes` in `update.json`.
 
 ## Build
 Plain Java, no AndroidX. Android SDK 35, min SDK 24, Android Gradle Plugin 8.7.3.
