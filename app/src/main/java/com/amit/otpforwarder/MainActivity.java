@@ -796,6 +796,11 @@ public class MainActivity extends BaseActivity {
         nav.addView(prev);
         nav.addView(month, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         nav.addView(next);
+        TextView csvBtn = navButton("⬇ CSV");
+        csvBtn.setTextSize(13);
+        csvBtn.setOnClickListener(v -> saveCsv(txnQuery.isEmpty() ? monthTxns() : filteredTxnsAllTypes(),
+                txnQuery.isEmpty() ? android.text.format.DateFormat.format("yyyy-MM", r[0]).toString() : "search"));
+        nav.addView(csvBtn);
         card.addView(nav);
 
         double in = 0, out = 0;
@@ -896,38 +901,131 @@ public class MainActivity extends BaseActivity {
                 .setPositiveButton(t("Open conversation"), (d, w) -> startActivity(new Intent(this, ConversationActivity.class)
                         .putExtra(ConversationActivity.EXTRA_THREAD, x.threadId)
                         .putExtra(ConversationActivity.EXTRA_SCROLL_TO, "s" + x.smsId)))
+                .setNeutralButton("Wrong? Fix it", (d, w) -> fixTxn(this, x.smsId, this::reload))
                 .setNegativeButton(t("Close"), null).show();
     }
 
+    /** Correct a detected transaction: it's really a credit, a debit, or not a transaction at all. */
+    static void fixTxn(Activity a, long smsId, Runnable after) {
+        String cur = Txn.fix(a, smsId);
+        String[] items = {"It's a credit (money in)", "It's a debit (money out)", "Not a transaction (hide it)",
+                cur.isEmpty() ? null : "Undo my correction"};
+        String[] shown = cur.isEmpty() ? java.util.Arrays.copyOf(items, 3) : items;
+        new AlertDialog.Builder(a).setTitle("Correct this transaction").setItems(shown, (d, w) -> {
+            Txn.setFix(a, smsId, w == 0 ? "credit" : w == 1 ? "debit" : w == 2 ? "ignore" : "");
+            Toast.makeText(a, "Saved. It will show this way from now on, and in CSV exports.", Toast.LENGTH_SHORT).show();
+            if (after != null) after.run();
+        }).show();
+    }
+
+    /** All transactions (credit and debit) in the month on screen. */
+    private List<Txn> monthTxns() {
+        long[] r = monthRange();
+        List<Txn> out = new ArrayList<>();
+        for (Txn x : txns) if (x.date >= r[0] && x.date < r[1]) out.add(x);
+        return out;
+    }
+
+    private List<Txn> filteredTxnsAllTypes() {
+        List<Txn> out = new ArrayList<>();
+        for (Txn x : txns) if (matchesQuery(x)) out.add(x);
+        return out;
+    }
+
+    /** Menu > Export: pick the month on screen or everything. */
     private void exportCsv() {
         if (txns.isEmpty()) { Toast.makeText(this, t("No bank credit or debit messages found yet."), Toast.LENGTH_SHORT).show(); return; }
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
-                .putExtra(Intent.EXTRA_TITLE, "sms-hub-transactions-" + android.text.format.DateFormat.format("yyyy-MM-dd", System.currentTimeMillis()) + ".csv");
-        try { startActivityForResult(i, REQ_CSV); }
-        catch (Exception e) { Toast.makeText(this, "No file app found to save the CSV", Toast.LENGTH_LONG).show(); }
+        long[] r = monthRange();
+        String monthName = android.text.format.DateFormat.format("MMMM yyyy", r[0]).toString();
+        new AlertDialog.Builder(this).setTitle(t("Export transactions (CSV)"))
+                .setItems(new String[]{monthName + " only", "All months"}, (d, w) -> {
+                    if (w == 0) saveCsv(monthTxns(), android.text.format.DateFormat.format("yyyy-MM", r[0]).toString());
+                    else saveCsv(new ArrayList<>(txns), "all");
+                }).show();
     }
 
     private static String csv(String v) { return "\"" + (v == null ? "" : v.replace("\"", "\"\"").replace('\n', ' ')) + "\""; }
 
+    private static String buildCsv(List<Txn> list) {
+        StringBuilder sb = new StringBuilder("Date,Type,Amount (INR),Paid to / received from,Bank,Account,Balance after,Corrected by you,Message\n");
+        for (Txn x : list) {
+            sb.append(csv(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", x.date).toString())).append(',')
+                    .append(csv(x.credit ? "Credit" : "Debit")).append(',')
+                    .append(String.format(java.util.Locale.ROOT, "%.2f", x.amount)).append(',')
+                    .append(csv(x.party)).append(',').append(csv(x.bank)).append(',')
+                    .append(csv(x.account.replace("••", "XX"))).append(',')
+                    .append(csv(x.balance.replace(",", ""))).append(',')
+                    .append(csv(x.corrected ? "Yes" : "")).append(',').append(csv(x.body)).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private byte[] pendingCsv;
+
+    /** Saves straight into Downloads (Android 10+); older phones get a "Save as" screen. */
+    private void saveCsv(List<Txn> list, String label) {
+        if (list.isEmpty()) { Toast.makeText(this, "No transactions to export here", Toast.LENGTH_SHORT).show(); return; }
+        String name = "SMS-transactions-" + label + ".csv";
+        byte[] data;
+        try {
+            byte[] body = buildCsv(list).getBytes("UTF-8");
+            data = new byte[body.length + 3];
+            data[0] = (byte) 0xEF; data[1] = (byte) 0xBB; data[2] = (byte) 0xBF; // so Excel reads ₹ and Hindi correctly
+            System.arraycopy(body, 0, data, 3, body.length);
+        } catch (Exception e) { return; }
+        if (Build.VERSION.SDK_INT >= 29) {
+            bg.execute(() -> {
+                Uri saved = null;
+                try {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/csv");
+                    v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                    saved = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (saved != null) try (java.io.OutputStream os = getContentResolver().openOutputStream(saved)) { os.write(data); }
+                } catch (Exception e) { saved = null; }
+                Uri fs = saved;
+                ui.post(() -> {
+                    if (fs == null) { pendingCsv = data; askWhereToSave(name); return; }
+                    csvSaved(fs, name, list.size());
+                });
+            });
+        } else {
+            pendingCsv = data;
+            askWhereToSave(name);
+        }
+    }
+
+    private void askWhereToSave(String name) {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
+                .putExtra(Intent.EXTRA_TITLE, name);
+        try { startActivityForResult(i, REQ_CSV); }
+        catch (Exception e) { Toast.makeText(this, "No file app found to save the CSV", Toast.LENGTH_LONG).show(); }
+    }
+
     private void writeCsv(Uri dest) {
-        List<Txn> all = new ArrayList<>(txns);
+        byte[] data = pendingCsv;
+        pendingCsv = null;
+        if (data == null) return;
         bg.execute(() -> {
-            StringBuilder sb = new StringBuilder("Date,Type,Amount (INR),Paid to / received from,Bank,Account,Balance after,Message\n");
-            for (Txn x : all) {
-                sb.append(csv(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", x.date).toString())).append(',')
-                        .append(csv(x.credit ? "Credit" : "Debit")).append(',')
-                        .append(String.format(java.util.Locale.ROOT, "%.2f", x.amount)).append(',')
-                        .append(csv(x.party)).append(',').append(csv(x.bank)).append(',')
-                        .append(csv(x.account.replace("••", "XX"))).append(',')
-                        .append(csv(x.balance.replace(",", ""))).append(',').append(csv(x.body)).append('\n');
-            }
             boolean ok = false;
-            try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {
-                if (os != null) { os.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}); os.write(sb.toString().getBytes("UTF-8")); ok = true; }
-            } catch (Exception ignored) { }
+            try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) { if (os != null) { os.write(data); ok = true; } }
+            catch (Exception ignored) { }
             boolean fok = ok;
-            ui.post(() -> Toast.makeText(this, fok ? "Saved " + all.size() + " transactions" : "Couldn't save the file", Toast.LENGTH_LONG).show());
+            ui.post(() -> Toast.makeText(this, fok ? "CSV saved" : "Couldn't save the file", Toast.LENGTH_LONG).show());
         });
+    }
+
+    private void csvSaved(Uri uri, String name, int count) {
+        new AlertDialog.Builder(this).setTitle("CSV saved")
+                .setMessage(count + " transactions saved to Downloads as\n" + name)
+                .setPositiveButton("Open", (d, w) -> {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/csv").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
+                    catch (Exception e) { Toast.makeText(this, "No app to open CSV files. Try Share.", Toast.LENGTH_LONG).show(); }
+                })
+                .setNeutralButton("Share", (d, w) -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/csv")
+                        .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share CSV")))
+                .setNegativeButton("Done", null).show();
     }
 
     private class TxnAdapter extends BaseAdapter {
@@ -962,7 +1060,8 @@ public class MainActivity extends BaseActivity {
             title.setTextColor(Ui.text(c));
             mid.addView(title);
             TextView sub = new TextView(c);
-            sub.setText(x.bank + (x.account.isEmpty() ? "" : " " + x.account) + "  ·  " + Ui.shortTime(c, x.date));
+            sub.setText(x.bank + (x.account.isEmpty() ? "" : " " + x.account) + "  ·  " + Ui.shortTime(c, x.date)
+                    + (x.corrected ? "  ·  ✎ corrected" : ""));
             sub.setTextSize(12);
             sub.setSingleLine();
             sub.setTextColor(Ui.subtext(c));

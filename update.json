@@ -1,6 +1,6 @@
 {
-  "version": "2.8",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-2.8.apk",
-  "size": 126772,
-  "notes": "The app is now called SMS. Tab names show in full, and you can swipe left/right on the home screen to change tabs, with a short vibration. Settings > Swipe & vibration lets you switch home-screen swipe back to deleting chats, or turn the vibration off."
+  "version": "2.9",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-2.9.apk",
+  "size": 130532,
+  "notes": "Transactions: new ⬇ CSV button saves the month on screen straight to your Downloads folder (with Open / Share). Wrong transaction? Tap it > Wrong? Fix it to mark it credit, debit or not a transaction; or long-press any SMS in a chat to add a missed one. Better detection of card 'used' and 'Cr' messages, and of mandate set-up notices."
 }

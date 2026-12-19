@@ -15,14 +15,44 @@ final class Txn {
     double amount;
     String amountText = "", account = "", party = "", balance = "", bank = "", body = "", address = "";
     long smsId, threadId, date;
+    boolean corrected;
+
+    // ---- your corrections, by SMS id: "credit", "debit" or "ignore" ----
+    private static android.content.SharedPreferences fixes(Context c) {
+        return c.getSharedPreferences("txn_fixes", Context.MODE_PRIVATE);
+    }
+
+    static String fix(Context c, long smsId) { return fixes(c).getString("s" + smsId, ""); }
+
+    static void setFix(Context c, long smsId, String value) {
+        if (value == null || value.isEmpty()) fixes(c).edit().remove("s" + smsId).apply();
+        else fixes(c).edit().putString("s" + smsId, value).apply();
+    }
+
+    /** First rupee amount that isn't a balance or limit; 0 if none. */
+    static double firstAmount(String body, StringBuilder text) {
+        String lower = body.toLowerCase(Locale.ROOT);
+        Matcher am = AMOUNT.matcher(body);
+        while (am.find()) {
+            String before = lower.substring(Math.max(0, am.start() - 14), am.start());
+            if (before.matches(".*(bal|balance|limit|lmt)\\W*(is)?\\W*$")) continue;
+            try {
+                double v = Double.parseDouble(am.group(1).replace(",", ""));
+                if (text != null) text.append(am.group(1));
+                return v;
+            } catch (NumberFormatException ignored) { }
+        }
+        return 0;
+    }
 
     private static final Pattern CREDIT = Pattern.compile(
-            "(?i)\\b(credited|received|deposited|refunded|refund of|cashback of|reversed)\\b");
+            "(?i)\\b(credited|received|deposited|refunded|refund of|cashback of|reversed|cr\\.?)(?![a-z])");
     private static final Pattern DEBIT = Pattern.compile(
-            "(?i)\\b(debited|spent|withdrawn|withdrawal|deducted|paid|sent|transferred|purchase|purchased|charged|dr\\.?)\\b");
+            "(?i)\\b(debited|spent|withdrawn|withdrawal|deducted|paid|sent|transferred|purchase|purchased|charged|used|dr\\.?)(?![a-z])");
     private static final Pattern NOT_TXN = Pattern.compile(
             "(?i)(\\boffer|pre-?approved|eligible|apply now|\\bwin\\b|will be (debited|credited)|is due|due (on|date)|"
-                    + "reminder|scheduled|request(ed)? (of|for)|requesting|failed|declined|unsuccessful|kindly pay|"
+                    + "reminder|scheduled|request(ed)? (of|for)|requesting|failed|declined|unsuccessful|kindly pay|mandate (is )?(created|registered|set ?up)|"
+                    + "has been (registered|created)|will be auto|upcoming|"
                     + "limit of|up ?to rs|upto)");
     private static final Pattern AMOUNT = Pattern.compile(
             "(?i)(?:rs\\.?|inr|₹)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)");
@@ -48,15 +78,9 @@ final class Txn {
 
         Txn t = new Txn();
         t.credit = ci < di;
-        String lower = body.toLowerCase(Locale.ROOT);
-        Matcher am = AMOUNT.matcher(body);
-        while (am.find()) {
-            String before = lower.substring(Math.max(0, am.start() - 14), am.start());
-            if (before.matches(".*(bal|balance|limit|lmt)\\W*(is)?\\W*$")) continue;
-            t.amountText = am.group(1);
-            try { t.amount = Double.parseDouble(am.group(1).replace(",", "")); } catch (NumberFormatException ignored) { }
-            break;
-        }
+        StringBuilder txt = new StringBuilder();
+        t.amount = firstAmount(body, txt);
+        t.amountText = txt.toString();
         if (t.amount <= 0) return null;
 
         Matcher bm = BALANCE.matcher(body);
@@ -96,16 +120,60 @@ final class Txn {
                 + " OR body LIKE '%deducted%' OR body LIKE '%transferred%' OR body LIKE '%refund%' OR body LIKE '%purchase%')";
         try (Cursor cur = c.getContentResolver().query(Sms.SMS, new String[]{"_id", "thread_id", "address", "body", "date"},
                 where, null, "date DESC LIMIT 1000")) {
+            java.util.Set<Long> seen = new java.util.HashSet<>();
             while (cur != null && cur.moveToNext()) {
-                Txn t = parse(cur.getString(2), cur.getString(3));
+                seen.add(cur.getLong(0));
+                Txn t = withFix(c, cur.getLong(0), cur.getString(2), cur.getString(3));
                 if (t == null) continue;
                 t.smsId = cur.getLong(0);
                 t.threadId = cur.getLong(1);
                 t.date = cur.getLong(4);
                 out.add(t);
             }
+            // Messages you marked as a transaction that the keyword search above didn't pick up.
+            for (String k : fixes(c).getAll().keySet()) {
+                long id;
+                try { id = Long.parseLong(k.substring(1)); } catch (Exception e) { continue; }
+                if (seen.contains(id)) continue;
+                try (Cursor one = c.getContentResolver().query(Sms.SMS, new String[]{"_id", "thread_id", "address", "body", "date"},
+                        "_id=?", new String[]{"" + id}, null)) {
+                    if (one == null || !one.moveToFirst()) continue;
+                    Txn t = withFix(c, id, one.getString(2), one.getString(3));
+                    if (t == null) continue;
+                    t.smsId = id;
+                    t.threadId = one.getLong(1);
+                    t.date = one.getLong(4);
+                    out.add(t);
+                }
+            }
+            java.util.Collections.sort(out, (a, b) -> Long.compare(b.date, a.date));
         } catch (Exception ignored) { }
         return out;
+    }
+
+    /** parse() plus your correction for this message, if any. */
+    static Txn withFix(Context c, long smsId, String sender, String body) {
+        String f = fix(c, smsId);
+        if (f.equals("ignore")) return null;
+        Txn t = parse(sender, body);
+        if (f.isEmpty()) return t;
+        if (t == null) {
+            if (body == null) return null;
+            StringBuilder txt = new StringBuilder();
+            double amt = firstAmount(body, txt);
+            if (amt <= 0) return null;
+            t = new Txn();
+            t.amount = amt;
+            t.amountText = txt.toString();
+            t.bank = sender == null ? "" : ForwardSettingsActivity.core(sender);
+            t.body = body;
+            t.address = sender == null ? "" : sender;
+            Matcher bm = BALANCE.matcher(body);
+            if (bm.find()) t.balance = bm.group(1);
+        }
+        t.credit = f.equals("credit");
+        t.corrected = true;
+        return t;
     }
 
     static String money(double v) {

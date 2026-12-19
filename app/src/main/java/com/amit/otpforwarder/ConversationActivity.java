@@ -584,6 +584,10 @@ public class ConversationActivity extends BaseActivity {
             names.add("Keep (don't auto-delete)");
             acts.add(() -> { Store.get(this).untrackOtp(m.id); reload(); Toast.makeText(this, "Kept", Toast.LENGTH_SHORT).show(); });
         }
+        if (m.incoming() && !m.mms) {
+            names.add("Transaction: mark as credit / debit / not one");
+            acts.add(() -> MainActivity.fixTxn(this, m.id, null));
+        }
         names.add(t("View details")); acts.add(() -> details(m));
         names.add(t("Delete")); acts.add(() -> {
             if (!ensureDefault()) return;
