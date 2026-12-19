@@ -1,6 +1,6 @@
 {
-  "version": "2.1",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.1.apk",
-  "size": 93952,
-  "notes": "Conversations and OTP sections, picture and group messages, scheduling, stars, search, blocking, auto-forwarding, and in-app updates."
+  "version": "2.2",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.2.apk",
+  "size": 94280,
+  "notes": "Fixed: the Conversations/OTP tabs and the top of lists were hidden under the title bar on Android 15 and newer."
 }
