@@ -1,6 +1,6 @@
 {
-  "version": "2.4",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.4.apk",
-  "size": 101480,
-  "notes": "Dual SIM: Settings > SIM cards lets you choose Ask every time (default), SIM 1 or SIM 2. Auto-forward has its own SIM choice. Also includes the Transactions section and Sent messages list."
+  "version": "2.5",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-Hub-2.5.apk",
+  "size": 106232,
+  "notes": "New Deleted messages bin (menu): messages and chats you delete stay there for 20 days so you can restore them, then are removed for good. Also includes dual SIM choice, Transactions and Sent messages."
 }

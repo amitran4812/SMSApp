@@ -449,7 +449,7 @@ public class ConversationActivity extends Activity {
                         if (Sender.dualSim(this) && subId < 0) askSimThen(s -> { m.subId = s; bg.execute(() -> Sender.retry(this, m)); });
                         else { if (subId >= 0) m.subId = subId; bg.execute(() -> Sender.retry(this, m)); }
                     }
-                        else if (w == 1) bg.execute(() -> Sms.deleteMessage(this, m.uri()));
+                        else if (w == 1) bg.execute(() -> Sms.trashMessage(this, m, addresses));
                     }).show();
         }
     }
@@ -489,9 +489,10 @@ public class ConversationActivity extends Activity {
         names.add("View details"); acts.add(() -> details(m));
         names.add("Delete"); acts.add(() -> {
             if (!ensureDefault()) return;
-            new AlertDialog.Builder(this).setMessage("Delete this message?")
+            new AlertDialog.Builder(this).setMessage("Delete this message?\n\nIt stays in Deleted messages for "
+                            + Store.TRASH_DAYS + " days in case you want it back.")
                     .setPositiveButton("Delete", (d, w) -> bg.execute(() -> {
-                        Sms.deleteMessage(this, m.uri());
+                        Sms.trashMessage(this, m, addresses);
                         Store.get(this).untrackOtp(m.id);
                         Store.get(this).setStar(m.key(), false, 0, null, null, 0);
                     }))
@@ -576,7 +577,8 @@ public class ConversationActivity extends Activity {
             case 7:
                 if (!ensureDefault()) return true;
                 new AlertDialog.Builder(this).setTitle("Delete this conversation?")
-                        .setPositiveButton("Delete", (d, w) -> bg.execute(() -> { Sms.deleteThread(this, threadId); ui.post(this::finish); }))
+                        .setMessage("Its messages stay in Deleted messages for " + Store.TRASH_DAYS + " days.")
+                        .setPositiveButton("Delete", (d, w) -> bg.execute(() -> { Sms.trashThread(this, threadId); ui.post(this::finish); }))
                         .setNegativeButton("Cancel", null).show();
                 return true;
         }

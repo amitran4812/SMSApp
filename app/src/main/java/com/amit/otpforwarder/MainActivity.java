@@ -313,8 +313,9 @@ public class MainActivity extends Activity {
         items.add("Delete");
         acts.add(() -> new AlertDialog.Builder(this)
                 .setTitle("Delete this conversation?")
-                .setMessage("All messages with " + t.title + " will be deleted from this phone.")
-                .setPositiveButton("Delete", (d, w) -> bg.execute(() -> { Sms.deleteThread(this, t.id); ui.post(this::reload); }))
+                .setMessage("All messages with " + t.title + " move to Deleted messages, where they stay for "
+                        + Store.TRASH_DAYS + " days before being removed for good.")
+                .setPositiveButton("Delete", (d, w) -> bg.execute(() -> { Sms.trashThread(this, t.id); ui.post(this::reload); }))
                 .setNegativeButton("Cancel", null).show());
         new AlertDialog.Builder(this).setTitle(t.title)
                 .setItems(items.toArray(new String[0]), (d, w) -> {
@@ -478,6 +479,7 @@ public class MainActivity extends Activity {
         menu.add(0, 8, 0, "Sent messages");
         menu.add(0, 2, 0, "Starred messages");
         menu.add(0, 3, 0, "Archived");
+        menu.add(0, 9, 0, "Deleted messages");
         menu.add(0, 4, 0, "Mark all as read");
         menu.add(0, 5, 0, "Blocked numbers");
         menu.add(0, 6, 0, "Auto-forward OTPs");
@@ -502,6 +504,7 @@ public class MainActivity extends Activity {
                 return true;
             case 6: startActivity(new Intent(this, ForwardSettingsActivity.class)); return true;
             case 7: startActivity(new Intent(this, SettingsActivity.class)); return true;
+            case 9: startActivity(new Intent(this, TrashActivity.class)); return true;
             case 8: startActivity(new Intent(this, SearchActivity.class).putExtra(SearchActivity.EXTRA_SENT, true)); return true;
         }
         return super.onOptionsItemSelected(item);

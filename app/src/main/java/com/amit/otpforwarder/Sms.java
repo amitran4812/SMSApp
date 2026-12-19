@@ -347,6 +347,53 @@ final class Sms {
         Notifier.cancelAll(c);
     }
 
+    /** Deletes a message you chose to delete, keeping a copy in the bin for 20 days. */
+    static boolean trashMessage(Context c, Msg m, List<String> threadAddresses) {
+        String addr = m.address;
+        if ((addr == null || addr.isEmpty()) && threadAddresses != null && !threadAddresses.isEmpty()) addr = threadAddresses.get(0);
+        String body = m.body;
+        if (m.mms && !m.images.isEmpty()) body = (body.isEmpty() ? "" : body + "\n") + "[picture]";
+        Store.get(c).addTrash(addr, body, m.date, m.type, m.subId, m.mms);
+        return deleteMessage(c, m.uri());
+    }
+
+    /** Puts a whole chat into the bin, then deletes it from the phone's message store. */
+    static void trashThread(Context c, long threadId) {
+        List<String> addrs = threadAddresses(c, threadId);
+        for (Msg m : messages(c, threadId, 100000)) {
+            String addr = m.address.isEmpty() && !addrs.isEmpty() ? addrs.get(0) : m.address;
+            String body = m.body;
+            if (m.mms && !m.images.isEmpty()) body = (body.isEmpty() ? "" : body + "\n") + "[picture]";
+            Store.get(c).addTrash(addr, body, m.date, m.type, m.subId, m.mms);
+        }
+        deleteThread(c, threadId);
+    }
+
+    /** Puts a binned message back as a text message in its chat. Returns false if that failed. */
+    static boolean restore(Context c, Store.Trashed t) {
+        ContentValues v = new ContentValues();
+        v.put("address", t.address);
+        v.put("body", t.body);
+        v.put("date", t.date);
+        int type = t.type;
+        if (type != Telephony.Sms.MESSAGE_TYPE_INBOX) type = type == Telephony.Sms.MESSAGE_TYPE_FAILED
+                ? Telephony.Sms.MESSAGE_TYPE_FAILED : Telephony.Sms.MESSAGE_TYPE_SENT;
+        v.put("type", type);
+        v.put("read", 1);
+        v.put("seen", 1);
+        if (t.subId >= 0) v.put("sub_id", t.subId);
+        try {
+            Uri u;
+            try { u = c.getContentResolver().insert(SMS, v); }
+            catch (Exception e) { v.remove("sub_id"); u = c.getContentResolver().insert(SMS, v); }
+            if (u == null) return false;
+            Store.get(c).removeTrash(t.id);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static void deleteThread(Context c, long threadId) {
         try { c.getContentResolver().delete(Uri.parse("content://mms-sms/conversations/" + threadId), null, null); } catch (Exception ignored) { }
         Store st = Store.get(c);

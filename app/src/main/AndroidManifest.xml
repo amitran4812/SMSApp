@@ -64,6 +64,7 @@
         <activity android:name=".SearchActivity" android:exported="false" android:windowSoftInputMode="stateVisible" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".ForwardSettingsActivity" android:exported="false" />
+        <activity android:name=".TrashActivity" android:exported="false" />
 
         <!-- Incoming SMS for the default SMS app: saves it and notifies. -->
         <receiver android:name=".SmsDeliverReceiver" android:exported="true"

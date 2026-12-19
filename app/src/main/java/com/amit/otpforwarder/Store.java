@@ -24,7 +24,7 @@ final class Store extends SQLiteOpenHelper {
     private final Context ctx;
 
     private Store(Context c) {
-        super(c, "app.db", null, 1);
+        super(c, "app.db", null, 2);
         ctx = c;
     }
 
@@ -33,10 +33,63 @@ final class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE otp (sms_id INTEGER PRIMARY KEY, thread_id INTEGER, address TEXT, body TEXT, code TEXT, ts INTEGER)");
         db.execSQL("CREATE TABLE sched (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id INTEGER, addresses TEXT, body TEXT, sub_id INTEGER, at INTEGER)");
         db.execSQL("CREATE TABLE star (msg_key TEXT PRIMARY KEY, thread_id INTEGER, address TEXT, body TEXT, ts INTEGER)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS trash (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT, body TEXT, date INTEGER, type INTEGER, sub_id INTEGER, mms INTEGER, deleted_at INTEGER)");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int o, int n) { }
+    public void onUpgrade(SQLiteDatabase db, int o, int n) {
+        if (o < 2) db.execSQL("CREATE TABLE IF NOT EXISTS trash (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT, body TEXT, date INTEGER, type INTEGER, sub_id INTEGER, mms INTEGER, deleted_at INTEGER)");
+    }
+
+    // ---------- Deleted messages bin (kept 20 days) ----------
+    static final long TRASH_DAYS = 20;
+    static final long TRASH_MS = TRASH_DAYS * 24L * 60 * 60 * 1000;
+
+    static final class Trashed {
+        long id, date, deletedAt;
+        int type, subId;
+        boolean mms;
+        String address, body;
+    }
+
+    void addTrash(String address, String body, long date, int type, int subId, boolean mms) {
+        ContentValues v = new ContentValues();
+        v.put("address", address);
+        v.put("body", body);
+        v.put("date", date);
+        v.put("type", type);
+        v.put("sub_id", subId);
+        v.put("mms", mms ? 1 : 0);
+        v.put("deleted_at", System.currentTimeMillis());
+        getWritableDatabase().insert("trash", null, v);
+    }
+
+    List<Trashed> trash() {
+        List<Trashed> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().query("trash", null, null, null, null, null, "deleted_at DESC, date DESC")) {
+            while (c.moveToNext()) {
+                Trashed t = new Trashed();
+                t.id = c.getLong(c.getColumnIndexOrThrow("id"));
+                t.address = c.getString(c.getColumnIndexOrThrow("address"));
+                t.body = c.getString(c.getColumnIndexOrThrow("body"));
+                t.date = c.getLong(c.getColumnIndexOrThrow("date"));
+                t.type = c.getInt(c.getColumnIndexOrThrow("type"));
+                t.subId = c.getInt(c.getColumnIndexOrThrow("sub_id"));
+                t.mms = c.getInt(c.getColumnIndexOrThrow("mms")) != 0;
+                t.deletedAt = c.getLong(c.getColumnIndexOrThrow("deleted_at"));
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    void removeTrash(long id) { getWritableDatabase().delete("trash", "id=?", new String[]{"" + id}); }
+
+    void emptyTrash() { getWritableDatabase().delete("trash", null, null); }
+
+    int purgeTrash() {
+        return getWritableDatabase().delete("trash", "deleted_at<?", new String[]{"" + (System.currentTimeMillis() - TRASH_MS)});
+    }
 
     // ---------- OTPs ----------
     static final class OtpRow {

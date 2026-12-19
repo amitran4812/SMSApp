@@ -25,6 +25,7 @@ public class CleanupJob extends JobService {
 
     /** Returns how many OTP messages were deleted. Never deletes anything it did not record as an OTP. */
     static synchronized int cleanup(Context c) {
+        try { Store.get(c).purgeTrash(); } catch (Exception ignored) { } // bin keeps items 20 days
         if (!enabled(c) || !Sms.isDefault(c)) return 0;
         Store st = Store.get(c);
         long cutoff = System.currentTimeMillis() - Otp.LIFETIME_MS;
