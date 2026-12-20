@@ -1,0 +1,6 @@
+<resources>
+    <color name="bg">#FFFFFFFF</color>
+    <color name="text">#FF1F1F1F</color>
+    <color name="sub">#FF5F6368</color>
+    <color name="accent">#FF2563EB</color>
+</resources>

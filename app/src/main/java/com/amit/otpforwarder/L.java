@@ -41,6 +41,12 @@ final class L {
         hi("+  Start chat", "+  नई चैट");
         hi("Set as default SMS app", "डिफ़ॉल्ट SMS ऐप बनाएं");
         hi("Search", "खोजें");
+        hi("Back", "वापस");
+        hi("More options", "और विकल्प");
+        hi("conversations", "बातचीत");
+        hi("No unread messages", "कोई अनपढ़ा मैसेज नहीं");
+        hi("1 unread conversation", "1 अनपढ़ी बातचीत");
+        hi("unread conversations", "अनपढ़ी बातचीत");
         hi("Sent messages", "भेजे गए संदेश");
         hi("Starred messages", "स्टार वाले संदेश");
         hi("Deleted messages", "हटाए गए संदेश");

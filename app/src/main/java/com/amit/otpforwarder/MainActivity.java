@@ -80,7 +80,6 @@ public class MainActivity extends BaseActivity {
         archivedMode = getIntent().getBooleanExtra(EXTRA_ARCHIVED, false);
         tab = getIntent().getIntExtra(EXTRA_TAB, TAB_CHATS);
         setTitle(archivedMode ? t("Archived") : getString(R.string.app_name));
-        if (archivedMode && getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         Notifier.channels(this);
         CleanupJob.schedule(this);
         buildUi();
@@ -121,6 +120,7 @@ public class MainActivity extends BaseActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.bg(this));
+        root.addView(buildHeader());
 
         banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
@@ -139,11 +139,12 @@ public class MainActivity extends BaseActivity {
         if (!archivedMode) {
             android.widget.HorizontalScrollView hs = tabScroll = new android.widget.HorizontalScrollView(this);
             hs.setHorizontalScrollBarEnabled(false);
-            hs.setFillViewport(true);
+            hs.setFillViewport(false);
             LinearLayout tabs = new LinearLayout(this);
             tabs.setOrientation(LinearLayout.HORIZONTAL);
             tabs.setBackgroundColor(Ui.bg(this));
-            int minW = getResources().getDisplayMetrics().widthPixels / 4;
+            tabs.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+            int minW = 0;
             tabChats = new TextView(this); tabChatsLine = new View(this);
             tabOtp = new TextView(this); tabOtpLine = new View(this);
             tabTxn = new TextView(this); tabTxnLine = new View(this);
@@ -154,9 +155,6 @@ public class MainActivity extends BaseActivity {
             tabs.addView(tabCell(tabSpam, tabSpamLine, t("Spam"), TAB_SPAM, minW));
             hs.addView(tabs);
             root.addView(hs);
-            View div = new View(this);
-            div.setBackgroundColor(Ui.divider(this));
-            root.addView(div, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
             txnPanel = new LinearLayout(this);
             txnPanel.setOrientation(LinearLayout.VERTICAL);
             txnPanel.setVisibility(View.GONE);
@@ -175,6 +173,13 @@ public class MainActivity extends BaseActivity {
         emptyView.setPadding(pad * 2, 0, pad * 2, 0);
         frame.addView(emptyView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         list.setEmptyView(emptyView);
+        list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(android.widget.AbsListView v, int state) { }
+            @Override public void onScroll(android.widget.AbsListView v, int first, int visible, int total) {
+                boolean atTop = first == 0 && (v.getChildCount() == 0 || v.getChildAt(0).getTop() >= v.getPaddingTop());
+                setCollapsed(!atTop);
+            }
+        });
 
         if (!archivedMode) {
             fab = new Button(this);
@@ -182,7 +187,7 @@ public class MainActivity extends BaseActivity {
             fab.setAllCaps(false);
             fab.setTextColor(0xFFFFFFFF);
             fab.setTypeface(null, Typeface.BOLD);
-            fab.setBackground(Ui.rounded(Ui.PRIMARY, Ui.dp(this, 16)));
+            fab.setBackground(Ui.rounded(Ui.PRIMARY, Ui.dp(this, 28)));
             fab.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 20), 0);
             fab.setElevation(Ui.dp(this, 6));
             fab.setOnClickListener(v -> startActivity(new Intent(this, NewConversationActivity.class)));
@@ -230,20 +235,20 @@ public class MainActivity extends BaseActivity {
 
     private View tabCell(TextView label, View line, String text, int which, int minWidth) {
         LinearLayout cell = new LinearLayout(this);
-        cell.setMinimumWidth(minWidth);
-        cell.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        cell.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
         label.setText(text);
         label.setGravity(Gravity.CENTER);
         label.setTextSize(14);
         label.setSingleLine();
-        label.setTypeface(null, Typeface.BOLD);
-        label.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 12));
+        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        label.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
         // Full name, never cut with "...": the tab bar scrolls sideways if the names don't fit.
-        cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        line.setBackground(Ui.rounded(tabColor(which), Ui.dp(this, 2)));
-        cell.addView(line, new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 3)));
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 10));
+        cell.addView(label, llp);
+        line.setVisibility(View.GONE); // pill tabs: the selected one is filled instead of underlined
         cell.setOnClickListener(v -> { if (tab != which) buzz(); selectTab(which); });
         tabCells[which] = cell;
         return cell;
@@ -270,14 +275,10 @@ public class MainActivity extends BaseActivity {
     private void selectTab(int t) {
         tab = t;
         if (!archivedMode) {
-            tabChats.setTextColor(t == TAB_CHATS ? Ui.PRIMARY : Ui.subtext(this));
-            tabOtp.setTextColor(t == TAB_OTP ? Ui.OTP_ACCENT : Ui.subtext(this));
-            tabChatsLine.setVisibility(t == TAB_CHATS ? View.VISIBLE : View.INVISIBLE);
-            tabOtpLine.setVisibility(t == TAB_OTP ? View.VISIBLE : View.INVISIBLE);
-            tabTxn.setTextColor(t == TAB_TXN ? Ui.TXN_ACCENT : Ui.subtext(this));
-            tabTxnLine.setVisibility(t == TAB_TXN ? View.VISIBLE : View.INVISIBLE);
-            tabSpam.setTextColor(t == TAB_SPAM ? Ui.SPAM_ACCENT : Ui.subtext(this));
-            tabSpamLine.setVisibility(t == TAB_SPAM ? View.VISIBLE : View.INVISIBLE);
+            stylePill(tabChats, TAB_CHATS, t);
+            stylePill(tabOtp, TAB_OTP, t);
+            stylePill(tabTxn, TAB_TXN, t);
+            stylePill(tabSpam, TAB_SPAM, t);
             txnPanel.setVisibility(t == TAB_TXN ? View.VISIBLE : View.GONE);
             View cell = tabCells[t];
             if (cell != null && tabScroll != null) tabScroll.post(() ->
@@ -287,6 +288,108 @@ public class MainActivity extends BaseActivity {
         list.setAdapter(archivedMode || t == TAB_CHATS ? threadAdapter : t == TAB_OTP ? otpAdapter : t == TAB_SPAM ? spamAdapter : txnAdapter);
         updateEmptyText();
         if (!archivedMode && t == TAB_TXN) buildTxnPanel();
+    }
+
+    /** Selected tab = filled pill in its colour; others = soft grey pill. */
+    private void stylePill(TextView label, int which, int selected) {
+        boolean on = which == selected;
+        label.setTextColor(on ? 0xFFFFFFFF : Ui.text(this));
+        label.setBackground(Ui.rounded(on ? tabColor(which) : Ui.surface(this), Ui.dp(this, 20)));
+    }
+
+    // ------------------------------------------------------------------ big-title header (Samsung One UI style)
+    private LinearLayout bigTitle;
+    private TextView bigSub, smallTitle;
+    private boolean collapsed;
+
+    private View buildHeader() {
+        int pad = Ui.dp(this, 16);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        android.animation.LayoutTransition lt = new android.animation.LayoutTransition();
+        lt.enableTransitionType(android.animation.LayoutTransition.CHANGING);
+        lt.setDuration(200);
+        header.setLayoutTransition(lt);
+
+        // Big title area: the app name in large type, with a status line under it.
+        bigTitle = new LinearLayout(this);
+        bigTitle.setOrientation(LinearLayout.VERTICAL);
+        bigTitle.setGravity(Gravity.CENTER);
+        int h = getResources().getDisplayMetrics().heightPixels;
+        bigTitle.setMinimumHeight(Math.min(Ui.dp(this, 200), h / 4));
+        bigTitle.setPadding(pad, Ui.dp(this, 24), pad, Ui.dp(this, 8));
+        TextView big = new TextView(this);
+        big.setText(archivedMode ? t("Archived") : getString(R.string.app_name));
+        big.setTextSize(archivedMode ? 34 : 44);
+        big.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        big.setTextColor(Ui.text(this));
+        big.setGravity(Gravity.CENTER);
+        bigTitle.addView(big);
+        bigSub = new TextView(this);
+        bigSub.setTextSize(14);
+        bigSub.setTextColor(Ui.subtext(this));
+        bigSub.setGravity(Gravity.CENTER);
+        bigSub.setPadding(0, Ui.dp(this, 6), 0, 0);
+        bigTitle.addView(bigSub);
+        header.addView(bigTitle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Tool row: back (archived), small title (shown once the list scrolls), search, menu.
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        if (archivedMode) row.addView(iconButton("←", t("Back"), v -> finish()));
+        smallTitle = new TextView(this);
+        smallTitle.setText(archivedMode ? t("Archived") : getString(R.string.app_name));
+        smallTitle.setTextSize(20);
+        smallTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        smallTitle.setTextColor(Ui.text(this));
+        smallTitle.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        smallTitle.setAlpha(0f);
+        row.addView(smallTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (!archivedMode) {
+            row.addView(iconButton("🔍", t("Search"), v -> startActivity(new Intent(this, SearchActivity.class))));
+            row.addView(iconButton("⋮", t("More options"), this::showOverflow));
+        }
+        header.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
+        return header;
+    }
+
+    private TextView iconButton(String glyph, String desc, View.OnClickListener l) {
+        TextView b = new TextView(this);
+        b.setText(glyph);
+        b.setTextSize(20);
+        b.setTextColor(Ui.text(this));
+        b.setGravity(Gravity.CENTER);
+        b.setContentDescription(desc);
+        android.util.TypedValue tv = new android.util.TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) b.setBackgroundResource(tv.resourceId);
+        b.setOnClickListener(l);
+        int s = Ui.dp(this, 48);
+        b.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        return b;
+    }
+
+    private void showOverflow(View anchor) {
+        android.widget.PopupMenu pm = new android.widget.PopupMenu(this, anchor);
+        onCreateOptionsMenu(pm.getMenu());
+        pm.getMenu().removeItem(1); // search has its own button
+        pm.setOnMenuItemClickListener(this::onOptionsItemSelected);
+        pm.show();
+    }
+
+    private void setCollapsed(boolean c) {
+        if (c == collapsed || bigTitle == null) return;
+        collapsed = c;
+        bigTitle.setVisibility(c ? View.GONE : View.VISIBLE);
+        smallTitle.animate().alpha(c ? 1f : 0f).setDuration(200).start();
+    }
+
+    private void updateHeaderStatus(int unread) {
+        if (bigSub == null) return;
+        if (archivedMode) bigSub.setText(threads.size() + " " + t("conversations"));
+        else if (!Sms.canRead(this)) bigSub.setText("");
+        else bigSub.setText(unread == 0 ? t("No unread messages") : unread == 1 ? t("1 unread conversation") : unread + " " + t("unread conversations"));
     }
 
     private void updateEmptyText() {
@@ -348,6 +451,7 @@ public class MainActivity extends BaseActivity {
                 int unread = 0;
                 for (Sms.Thread t : threads) if (t.unread > 0) unread++;
                 if (tabChats != null) tabChats.setText(unread == 0 ? t("Conversations") : t("Conversations") + " (" + unread + ")");
+                updateHeaderStatus(unread);
             });
         });
     }
@@ -731,6 +835,7 @@ public class MainActivity extends BaseActivity {
         if (txnQuery.isEmpty()) return true;
         String q = txnQuery.toLowerCase(java.util.Locale.ROOT);
         String digits = q.replaceAll("[^0-9.]", "");
+        if (x.note.toLowerCase(java.util.Locale.ROOT).contains(q) || x.category.toLowerCase(java.util.Locale.ROOT).contains(q)) return true;
         if (x.party.toLowerCase(java.util.Locale.ROOT).contains(q) || x.bank.toLowerCase(java.util.Locale.ROOT).contains(q)
                 || x.account.contains(q) || x.body.toLowerCase(java.util.Locale.ROOT).contains(q)) return true;
         return !digits.isEmpty() && (x.amountText.replace(",", "").startsWith(digits)
@@ -895,14 +1000,87 @@ public class MainActivity extends BaseActivity {
         if (!x.party.isEmpty()) sb.append(x.credit ? "From: " : "To: ").append(x.party).append('\n');
         if (!x.account.isEmpty()) sb.append("Account / card: ").append(x.account).append('\n');
         if (!x.balance.isEmpty()) sb.append("Balance after: ₹").append(x.balance).append('\n');
-        sb.append("Date: ").append(Ui.fullTime(this, x.date)).append("\n\n").append(x.body);
+        sb.append("Date: ").append(Ui.fullTime(this, x.date)).append('\n');
+        if (!x.category.isEmpty()) sb.append("Category: ").append(x.category).append('\n');
+        if (!x.note.isEmpty()) sb.append("Note: ").append(x.note).append('\n');
+        sb.append('\n').append(x.body);
+        String[] actions = {x.note.isEmpty() && x.category.isEmpty() ? "✎  Add note / category" : "✎  Edit note / category",
+                "💬  " + t("Open conversation"), "⚠  Wrong? Fix it"};
+        TextView msg = new TextView(this);
+        msg.setText(sb.toString());
+        msg.setTextIsSelectable(true);
+        msg.setTextColor(Ui.text(this));
+        int p = Ui.dp(this, 20);
+        msg.setPadding(p, Ui.dp(this, 8), p, 0);
         new AlertDialog.Builder(this).setTitle(x.bank)
-                .setMessage(sb.toString())
-                .setPositiveButton(t("Open conversation"), (d, w) -> startActivity(new Intent(this, ConversationActivity.class)
-                        .putExtra(ConversationActivity.EXTRA_THREAD, x.threadId)
-                        .putExtra(ConversationActivity.EXTRA_SCROLL_TO, "s" + x.smsId)))
-                .setNeutralButton("Wrong? Fix it", (d, w) -> fixTxn(this, x.smsId, this::reload))
+                .setView(msg)
+                .setItems(actions, (d, w) -> {
+                    if (w == 0) editNote(x);
+                    else if (w == 1) startActivity(new Intent(this, ConversationActivity.class)
+                            .putExtra(ConversationActivity.EXTRA_THREAD, x.threadId)
+                            .putExtra(ConversationActivity.EXTRA_SCROLL_TO, "s" + x.smsId));
+                    else fixTxn(this, x.smsId, this::reload);
+                })
                 .setNegativeButton(t("Close"), null).show();
+    }
+
+    /** Your own note and category for a transaction (e.g. "Investment", "Mom's medicine"). Goes into the CSV. */
+    private void editNote(Txn x) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 8), p, 0);
+        TextView cl = new TextView(this);
+        cl.setText("Category");
+        cl.setTextColor(Ui.subtext(this));
+        box.addView(cl);
+        String[] picked = {x.category};
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = new LinearLayout(this);
+        List<TextView> chipViews = new ArrayList<>();
+        Runnable paint = () -> {
+            for (TextView c : chipViews) {
+                boolean on = c.getText().toString().equals(picked[0]);
+                c.setTextColor(on ? 0xFFFFFFFF : Ui.text(this));
+                c.setBackground(Ui.rounded(on ? Ui.TXN_ACCENT : Ui.surface(this), Ui.dp(this, 16)));
+            }
+        };
+        for (String cat : Txn.CATEGORIES) {
+            TextView c = new TextView(this);
+            c.setText(cat);
+            c.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+            c.setOnClickListener(v -> { picked[0] = cat.equals(picked[0]) ? "" : cat; paint.run(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
+            chips.addView(c, lp);
+            chipViews.add(c);
+        }
+        paint.run();
+        hs.addView(chips);
+        box.addView(hs);
+        EditText note = new EditText(this);
+        note.setHint("Note, e.g. SIP investment, groceries, gift for Mom");
+        note.setText(x.note);
+        note.setTextColor(Ui.text(this));
+        note.setHintTextColor(Ui.subtext(this));
+        box.addView(note);
+        new AlertDialog.Builder(this).setTitle("Note for " + (x.credit ? "+ " : "− ") + Txn.money(x.amount))
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    Txn.setNote(this, x.smsId, picked[0], note.getText().toString());
+                    x.note = Txn.note(this, x.smsId);
+                    x.category = Txn.category(this, x.smsId);
+                    txnAdapter.notifyDataSetChanged();
+                    buildTxnPanel();
+                })
+                .setNeutralButton("Clear", (d, w) -> {
+                    Txn.setNote(this, x.smsId, "", "");
+                    x.note = "";
+                    x.category = "";
+                    txnAdapter.notifyDataSetChanged();
+                })
+                .setNegativeButton(t("Cancel"), null).show();
     }
 
     /** Correct a detected transaction: it's really a credit, a debit, or not a transaction at all. */
@@ -947,12 +1125,13 @@ public class MainActivity extends BaseActivity {
     private static String csv(String v) { return "\"" + (v == null ? "" : v.replace("\"", "\"\"").replace('\n', ' ')) + "\""; }
 
     private static String buildCsv(List<Txn> list) {
-        StringBuilder sb = new StringBuilder("Date,Type,Amount (INR),Paid to / received from,Bank,Account,Balance after,Corrected by you,Message\n");
+        StringBuilder sb = new StringBuilder("Date,Type,Amount (INR),Paid to / received from,Category,Your note,Bank,Account,Balance after,Corrected by you,Message\n");
         for (Txn x : list) {
             sb.append(csv(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", x.date).toString())).append(',')
                     .append(csv(x.credit ? "Credit" : "Debit")).append(',')
                     .append(String.format(java.util.Locale.ROOT, "%.2f", x.amount)).append(',')
-                    .append(csv(x.party)).append(',').append(csv(x.bank)).append(',')
+                    .append(csv(x.party)).append(',').append(csv(x.category)).append(',').append(csv(x.note)).append(',')
+                    .append(csv(x.bank)).append(',')
                     .append(csv(x.account.replace("••", "XX"))).append(',')
                     .append(csv(x.balance.replace(",", ""))).append(',')
                     .append(csv(x.corrected ? "Yes" : "")).append(',').append(csv(x.body)).append('\n');
@@ -1062,10 +1241,19 @@ public class MainActivity extends BaseActivity {
             TextView sub = new TextView(c);
             sub.setText(x.bank + (x.account.isEmpty() ? "" : " " + x.account) + "  ·  " + Ui.shortTime(c, x.date)
                     + (x.corrected ? "  ·  ✎ corrected" : ""));
+            if (!x.category.isEmpty() || !x.note.isEmpty()) {
+                TextView nt = new TextView(c);
+                nt.setText((x.category.isEmpty() ? "" : "🏷 " + x.category + (x.note.isEmpty() ? "" : "  ·  ")) + x.note);
+                nt.setTextSize(12);
+                nt.setSingleLine();
+                nt.setEllipsize(TextUtils.TruncateAt.END);
+                nt.setTextColor(Ui.TXN_ACCENT);
+                mid.addView(nt);
+            }
             sub.setTextSize(12);
             sub.setSingleLine();
             sub.setTextColor(Ui.subtext(c));
-            mid.addView(sub);
+            mid.addView(sub, 1);
             row.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             LinearLayout right = new LinearLayout(c);
             right.setOrientation(LinearLayout.VERTICAL);

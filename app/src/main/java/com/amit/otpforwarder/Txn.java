@@ -29,6 +29,26 @@ final class Txn {
         else fixes(c).edit().putString("s" + smsId, value).apply();
     }
 
+    // ---- your note and category per transaction ----
+    static final String[] CATEGORIES = {"Food", "Shopping", "Bills", "Travel", "Fuel", "Health", "Investment",
+            "Salary", "Rent", "Transfer", "Education", "Entertainment", "Other"};
+
+    private static android.content.SharedPreferences notes(Context c) {
+        return c.getSharedPreferences("txn_notes", Context.MODE_PRIVATE);
+    }
+
+    static String note(Context c, long smsId) { return notes(c).getString("n" + smsId, ""); }
+    static String category(Context c, long smsId) { return notes(c).getString("c" + smsId, ""); }
+
+    static void setNote(Context c, long smsId, String category, String note) {
+        android.content.SharedPreferences.Editor e = notes(c).edit();
+        if (note == null || note.trim().isEmpty()) e.remove("n" + smsId); else e.putString("n" + smsId, note.trim());
+        if (category == null || category.isEmpty()) e.remove("c" + smsId); else e.putString("c" + smsId, category);
+        e.apply();
+    }
+
+    String note = "", category = "";
+
     /** First rupee amount that isn't a balance or limit; 0 if none. */
     static double firstAmount(String body, StringBuilder text) {
         String lower = body.toLowerCase(Locale.ROOT);
@@ -126,6 +146,8 @@ final class Txn {
                 Txn t = withFix(c, cur.getLong(0), cur.getString(2), cur.getString(3));
                 if (t == null) continue;
                 t.smsId = cur.getLong(0);
+                t.note = note(c, t.smsId);
+                t.category = category(c, t.smsId);
                 t.threadId = cur.getLong(1);
                 t.date = cur.getLong(4);
                 out.add(t);
@@ -141,6 +163,8 @@ final class Txn {
                     Txn t = withFix(c, id, one.getString(2), one.getString(3));
                     if (t == null) continue;
                     t.smsId = id;
+                    t.note = note(c, id);
+                    t.category = category(c, id);
                     t.threadId = one.getLong(1);
                     t.date = one.getLong(4);
                     out.add(t);

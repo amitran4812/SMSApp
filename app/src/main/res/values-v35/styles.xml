@@ -1,11 +1,11 @@
 <resources>
-    <!-- Android 15+ would otherwise draw screens under the status bar and the title bar,
-         hiding the Conversations/OTP tabs and the top of lists, and under the keyboard/nav bar. -->
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.DarkActionBar">
-        <item name="android:colorPrimary">#2563EB</item>
-        <item name="android:colorPrimaryDark">#1D4ED8</item>
-        <item name="android:colorAccent">#2563EB</item>
-        <item name="android:windowBackground">@android:color/white</item>
+    <!-- Android 15+ would otherwise draw screens under the status bar and title bar. -->
+    <style name="AppTheme" parent="AppTheme.Base">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+    <style name="AppTheme.Home" parent="AppTheme">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 </resources>
