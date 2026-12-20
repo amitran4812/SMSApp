@@ -174,11 +174,10 @@ public class MainActivity extends BaseActivity {
         frame.addView(emptyView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         list.setEmptyView(emptyView);
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(android.widget.AbsListView v, int state) { }
-            @Override public void onScroll(android.widget.AbsListView v, int first, int visible, int total) {
-                boolean atTop = first == 0 && (v.getChildCount() == 0 || v.getChildAt(0).getTop() >= v.getPaddingTop());
-                setCollapsed(!atTop);
+            @Override public void onScrollStateChanged(android.widget.AbsListView v, int state) {
+                if (state == SCROLL_STATE_IDLE) snapHeader();
             }
+            @Override public void onScroll(android.widget.AbsListView v, int first, int visible, int total) { applyCollapse(); }
         });
 
         if (!archivedMode) {
@@ -214,8 +213,24 @@ public class MainActivity extends BaseActivity {
                 list.animate().translationX(0).alpha(1f).setDuration(180).start();
             }
         }, list);
-        root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        setContentView(root);
+        // The header floats over the list and slides up as the list scrolls, frame by frame, instead of
+        // resizing the list (which made the shrink jumpy). The list starts below it via top padding.
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackgroundColor(Ui.bg(this));
+        screen.addView(frame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        screen.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+        topStack = root;
+        root.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
+            int h = b - tp;
+            if (h == headerHeight) return;
+            headerHeight = h;
+            v.post(() -> {
+                list.setPadding(0, h + Ui.dp(this, 4), 0, Ui.dp(this, 88));
+                emptyView.setPadding(pad * 2, h, pad * 2, 0);
+                applyCollapse();
+            });
+        });
+        setContentView(screen);
 
         list.setOnItemClickListener((p, v, pos, id) -> {
             if (tab == TAB_OTP && !archivedMode) showOtp(otps.get(pos));
@@ -300,16 +315,11 @@ public class MainActivity extends BaseActivity {
     // ------------------------------------------------------------------ big-title header (Samsung One UI style)
     private LinearLayout bigTitle;
     private TextView bigSub, smallTitle;
-    private boolean collapsed;
 
     private View buildHeader() {
         int pad = Ui.dp(this, 16);
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        android.animation.LayoutTransition lt = new android.animation.LayoutTransition();
-        lt.enableTransitionType(android.animation.LayoutTransition.CHANGING);
-        lt.setDuration(200);
-        header.setLayoutTransition(lt);
 
         // Big title area: the app name in large type, with a status line under it.
         bigTitle = new LinearLayout(this);
@@ -378,11 +388,38 @@ public class MainActivity extends BaseActivity {
         pm.show();
     }
 
-    private void setCollapsed(boolean c) {
-        if (c == collapsed || bigTitle == null) return;
-        collapsed = c;
-        bigTitle.setVisibility(c ? View.GONE : View.VISIBLE);
-        smallTitle.animate().alpha(c ? 1f : 0f).setDuration(200).start();
+    private View topStack;
+    private int headerHeight = -1;
+
+    /** How far the list has scrolled into the big-title range (0 = fully open). */
+    private int headerOffset() {
+        int range = bigTitle == null ? 0 : bigTitle.getHeight();
+        if (range <= 0 || list.getChildCount() == 0) return 0;
+        if (list.getFirstVisiblePosition() > 0) return range;
+        int scrolled = list.getPaddingTop() - list.getChildAt(0).getTop();
+        return Math.max(0, Math.min(range, scrolled));
+    }
+
+    /** Slides the header with the list's own scroll, so the title shrinks in step with your finger. */
+    private void applyCollapse() {
+        if (topStack == null || bigTitle == null) return;
+        int range = bigTitle.getHeight();
+        if (range <= 0) return;
+        int off = headerOffset();
+        topStack.setTranslationY(-off);
+        float f = off / (float) range;
+        bigTitle.setAlpha(Math.max(0f, 1f - f * 1.6f));
+        bigTitle.setScaleX(1f - 0.08f * f);
+        bigTitle.setScaleY(1f - 0.08f * f);
+        smallTitle.setAlpha(Math.max(0f, Math.min(1f, (f - 0.6f) / 0.4f)));
+    }
+
+    /** When you lift your finger half-way, finish opening or closing the title, like Samsung apps. */
+    private void snapHeader() {
+        if (bigTitle == null || list.getFirstVisiblePosition() > 0) return;
+        int range = bigTitle.getHeight(), off = headerOffset();
+        if (off <= 0 || off >= range) return;
+        list.smoothScrollBy(off < range / 2 ? -off : range - off, 220);
     }
 
     private void updateHeaderStatus(int unread) {

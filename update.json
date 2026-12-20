@@ -1,6 +1,6 @@
 {
-  "version": "3.0",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.0.apk",
-  "size": 140816,
-  "notes": "New look: big 'SMS' title at the top that shrinks as you scroll, pill-style tabs, cleaner flat bars, dark mode tuned, and a new app icon. Transactions: tap one > Add note / category to tag it (Investment, Food, Bills...) with your own comment. Notes and categories show on the list, are searchable, and are included in the CSV as 'Category' and 'Your note' columns."
+  "version": "3.1",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.1.apk",
+  "size": 142376,
+  "notes": "Smoother big title: it now slides and fades with your finger as you scroll, and snaps fully open or closed when you let go. The app now runs at your screen's highest refresh rate (120Hz on phones that have it) by default; you can turn this off in Settings to save battery."
 }

@@ -95,6 +95,8 @@ public class SettingsActivity extends BaseActivity {
                 + "Long-press a chat to delete it from the home screen.");
         Switch hp = toggle(root, "Vibrate when changing tabs", "haptics", true);
         hp.setOnCheckedChangeListener((v, on) -> Prefs.get(this).edit().putBoolean("haptics", on).apply());
+        Switch hr = toggle(root, "Highest refresh rate (120Hz) for smoother scrolling", "high_refresh", true);
+        hr.setOnCheckedChangeListener((v, on) -> { Prefs.get(this).edit().putBoolean("high_refresh", on).apply(); applyRefreshRate(this); });
 
         header(root, t("Messages"));
         button(root, t("Edit quick replies"), v -> ConversationActivity.editTemplates(this));

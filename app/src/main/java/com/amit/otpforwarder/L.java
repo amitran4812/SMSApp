@@ -42,6 +42,7 @@ final class L {
         hi("Set as default SMS app", "डिफ़ॉल्ट SMS ऐप बनाएं");
         hi("Search", "खोजें");
         hi("Back", "वापस");
+        hi("Highest refresh rate (120Hz) for smoother scrolling", "सबसे तेज़ रिफ्रेश रेट (120Hz), स्मूथ स्क्रॉलिंग");
         hi("More options", "और विकल्प");
         hi("conversations", "बातचीत");
         hi("No unread messages", "कोई अनपढ़ा मैसेज नहीं");
