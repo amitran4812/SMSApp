@@ -221,14 +221,7 @@ public class MainActivity extends BaseActivity {
         screen.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
         topStack = root;
         root.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
-            int h = b - tp;
-            if (h == headerHeight) return;
-            headerHeight = h;
-            v.post(() -> {
-                list.setPadding(0, h + Ui.dp(this, 4), 0, Ui.dp(this, 88));
-                emptyView.setPadding(pad * 2, h, pad * 2, 0);
-                applyCollapse();
-            });
+            if (b - tp != headerHeight) v.post(this::updateListTop);
         });
         setContentView(screen);
 
@@ -303,6 +296,9 @@ public class MainActivity extends BaseActivity {
         list.setAdapter(archivedMode || t == TAB_CHATS ? threadAdapter : t == TAB_OTP ? otpAdapter : t == TAB_SPAM ? spamAdapter : txnAdapter);
         updateEmptyText();
         if (!archivedMode && t == TAB_TXN) buildTxnPanel();
+        updateListTop();
+        if (topStack != null) topStack.setTranslationY(0);
+        applyCollapse();
     }
 
     /** Selected tab = filled pill in its colour; others = soft grey pill. */
@@ -391,6 +387,24 @@ public class MainActivity extends BaseActivity {
     private View topStack;
     private int headerHeight = -1;
 
+    /**
+     * Puts the list's first row right under the header in the same frame the header changes height
+     * (e.g. the Transactions summary appearing), so rows never flash underneath it.
+     */
+    private void updateListTop() {
+        if (topStack == null || list == null) return;
+        int w = topStack.getWidth() > 0 ? topStack.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        topStack.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int h = topStack.getMeasuredHeight();
+        if (h == headerHeight) return;
+        headerHeight = h;
+        list.setPadding(0, h + Ui.dp(this, 4), 0, Ui.dp(this, 88));
+        int pad = Ui.dp(this, 16);
+        emptyView.setPadding(pad * 2, h, pad * 2, 0);
+        applyCollapse();
+    }
+
     /** How far the list has scrolled into the big-title range (0 = fully open). */
     private int headerOffset() {
         int range = bigTitle == null ? 0 : bigTitle.getHeight();
@@ -419,7 +433,9 @@ public class MainActivity extends BaseActivity {
         if (bigTitle == null || list.getFirstVisiblePosition() > 0) return;
         int range = bigTitle.getHeight(), off = headerOffset();
         if (off <= 0 || off >= range) return;
-        list.smoothScrollBy(off < range / 2 ? -off : range - off, 220);
+        // Only close if the list really has room to scroll that far; otherwise it would bounce back and forth.
+        boolean close = off >= range / 2 && list.canScrollVertically(1);
+        list.smoothScrollBy(close ? range - off : -off, 220);
     }
 
     private void updateHeaderStatus(int unread) {
@@ -444,6 +460,7 @@ public class MainActivity extends BaseActivity {
         bannerText.setText("This app is not your default SMS app yet, so it cannot receive or send messages "
                 + "or auto-delete OTPs. Auto-forwarding to your brother keeps working either way.");
         updateEmptyText();
+        updateListTop();
     }
 
     // ------------------------------------------------------------------ data
@@ -1002,6 +1019,7 @@ public class MainActivity extends BaseActivity {
         txnPanel.addView(chips);
         txnAdapter.notifyDataSetChanged();
         emptyView.setText(txns.isEmpty() ? t("No bank credit or debit messages found yet.") : "No transactions here");
+        updateListTop();
     }
 
     private TextView navButton(String s) {

@@ -1,6 +1,6 @@
 {
-  "version": "3.1",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.1.apk",
-  "size": 142376,
-  "notes": "Smoother big title: it now slides and fades with your finger as you scroll, and snaps fully open or closed when you let go. The app now runs at your screen's highest refresh rate (120Hz on phones that have it) by default; you can turn this off in Settings to save battery."
+  "version": "3.2",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.2.apk",
+  "size": 142568,
+  "notes": "Fixes overlapping in Transactions: the list now moves below the month summary in the same frame it appears, so rows no longer slide under it when you switch tabs or change month/filter. The big title no longer bounces when a short list can't scroll far enough to close it."
 }
