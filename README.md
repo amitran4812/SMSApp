@@ -1,9 +1,10 @@
 # SMS
 
-An Android SMS app with two sections:
+An Android SMS app with these main sections:
 
 - **Conversations**: all your chats (SMS, plus picture and group MMS).
 - **OTP**: one-time passwords with a Copy button, deleted automatically 24 hours after they arrive.
+- **Transactions**: bank credits and debits read from SMS, plus cash or offline payments you add yourself.
 
 It also auto-forwards matching messages (for example Pluxee/Sodexo OTPs) to another number.
 

@@ -24,7 +24,7 @@ final class Store extends SQLiteOpenHelper {
     private final Context ctx;
 
     private Store(Context c) {
-        super(c, "app.db", null, 2);
+        super(c, "app.db", null, 3);
         ctx = c;
     }
 
@@ -34,12 +34,55 @@ final class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE sched (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id INTEGER, addresses TEXT, body TEXT, sub_id INTEGER, at INTEGER)");
         db.execSQL("CREATE TABLE star (msg_key TEXT PRIMARY KEY, thread_id INTEGER, address TEXT, body TEXT, ts INTEGER)");
         db.execSQL("CREATE TABLE IF NOT EXISTS trash (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT, body TEXT, date INTEGER, type INTEGER, sub_id INTEGER, mms INTEGER, deleted_at INTEGER)");
+        db.execSQL(CREATE_TXN_MANUAL);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int o, int n) {
         if (o < 2) db.execSQL("CREATE TABLE IF NOT EXISTS trash (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT, body TEXT, date INTEGER, type INTEGER, sub_id INTEGER, mms INTEGER, deleted_at INTEGER)");
+        if (o < 3) db.execSQL(CREATE_TXN_MANUAL);
     }
+
+    // ---------- Transactions you typed in yourself (cash or offline payments with no bank SMS) ----------
+    private static final String CREATE_TXN_MANUAL = "CREATE TABLE IF NOT EXISTS txn_manual (id INTEGER PRIMARY KEY AUTOINCREMENT, credit INTEGER, amount REAL, party TEXT, mode TEXT, date INTEGER, category TEXT, note TEXT)";
+
+    /** Manual entries carry a negative smsId (minus their row id), so they never clash with a real SMS. */
+    List<Txn> manualTxns() {
+        List<Txn> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().query("txn_manual", null, null, null, null, null, "date DESC")) {
+            while (c.moveToNext()) {
+                Txn t = new Txn();
+                t.manual = true;
+                t.smsId = -c.getLong(c.getColumnIndexOrThrow("id"));
+                t.credit = c.getInt(c.getColumnIndexOrThrow("credit")) != 0;
+                t.amount = c.getDouble(c.getColumnIndexOrThrow("amount"));
+                t.amountText = java.math.BigDecimal.valueOf(t.amount).stripTrailingZeros().toPlainString();
+                t.party = c.getString(c.getColumnIndexOrThrow("party"));
+                t.bank = c.getString(c.getColumnIndexOrThrow("mode"));
+                t.date = c.getLong(c.getColumnIndexOrThrow("date"));
+                t.category = c.getString(c.getColumnIndexOrThrow("category"));
+                t.note = c.getString(c.getColumnIndexOrThrow("note"));
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    /** Adds a manual entry (smsId 0) or replaces the one with the same smsId. */
+    void saveManualTxn(Txn t) {
+        ContentValues v = new ContentValues();
+        if (t.smsId != 0) v.put("id", -t.smsId);
+        v.put("credit", t.credit ? 1 : 0);
+        v.put("amount", t.amount);
+        v.put("party", t.party);
+        v.put("mode", t.bank);
+        v.put("date", t.date);
+        v.put("category", t.category);
+        v.put("note", t.note);
+        getWritableDatabase().insertWithOnConflict("txn_manual", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    void deleteManualTxn(long smsId) { getWritableDatabase().delete("txn_manual", "id=?", new String[]{"" + -smsId}); }
 
     // ---------- Deleted messages bin (kept 20 days) ----------
     static final long TRASH_DAYS = 20;
