@@ -55,7 +55,7 @@ final class UndoBar {
         this.undo = undo;
         text.setText(message);
         bar.setVisibility(View.VISIBLE);
-        if (hideWhileShown != null) hideWhileShown.setVisibility(View.INVISIBLE);
+        if (hideWhileShown != null && hideWhileShown.getVisibility() == View.VISIBLE) hideWhileShown.setVisibility(View.INVISIBLE);
         h.postDelayed(timeout, 4000);
     }
 
@@ -79,6 +79,7 @@ final class UndoBar {
 
     private void hide() {
         bar.setVisibility(View.GONE);
-        if (hideWhileShown != null) hideWhileShown.setVisibility(View.VISIBLE);
+        // Only bring back what show() hid: on some tabs the button is meant to stay gone.
+        if (hideWhileShown != null && hideWhileShown.getVisibility() == View.INVISIBLE) hideWhileShown.setVisibility(View.VISIBLE);
     }
 }

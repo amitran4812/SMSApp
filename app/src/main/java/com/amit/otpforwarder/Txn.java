@@ -16,6 +16,7 @@ final class Txn {
     String amountText = "", account = "", party = "", balance = "", bank = "", body = "", address = "";
     long smsId, threadId, date;
     boolean corrected;
+    boolean manual; // typed in by you, not read from an SMS; "bank" then holds how it was paid (Cash, UPI...)
 
     // ---- your corrections, by SMS id: "credit", "debit" or "ignore" ----
     private static android.content.SharedPreferences fixes(Context c) {
@@ -32,6 +33,27 @@ final class Txn {
     // ---- your note and category per transaction ----
     static final String[] CATEGORIES = {"Food", "Shopping", "Bills", "Travel", "Fuel", "Health", "Investment",
             "Salary", "Rent", "Transfer", "Education", "Entertainment", "Other"};
+
+    /** How a manually added transaction was paid. */
+    static final String[] MODES = {"Cash", "UPI", "Card", "Bank transfer", "Other"};
+
+    /** Reads an amount typed by hand ("1,250.50"); 0 if it isn't a usable amount. */
+    static double typedAmount(String s) {
+        try {
+            double v = new java.math.BigDecimal(s.replaceAll("[,₹\\s]", ""))
+                    .setScale(2, java.math.RoundingMode.HALF_UP).doubleValue();
+            return v > 0 && v < 1e10 ? v : 0;
+        } catch (NumberFormatException e) { return 0; }
+    }
+
+    /** The bank SMS for the same payment, if there is one: same type and amount, within a day. */
+    static Txn sameFromSms(List<Txn> all, Txn typed) {
+        for (Txn x : all) {
+            if (!x.manual && x.credit == typed.credit && Math.abs(x.amount - typed.amount) < 0.005
+                    && Math.abs(x.date - typed.date) < 24 * 60 * 60 * 1000L) return x;
+        }
+        return null;
+    }
 
     private static android.content.SharedPreferences notes(Context c) {
         return c.getSharedPreferences("txn_notes", Context.MODE_PRIVATE);
@@ -131,8 +153,16 @@ final class Txn {
         return t;
     }
 
-    /** Newest bank credit/debit messages from the inbox (up to about 1000 checked). */
+    /** Bank messages plus the transactions you added yourself, newest first. */
     static List<Txn> load(Context c) {
+        List<Txn> out = fromSms(c);
+        out.addAll(Store.get(c).manualTxns());
+        java.util.Collections.sort(out, (a, b) -> Long.compare(b.date, a.date));
+        return out;
+    }
+
+    /** Newest bank credit/debit messages from the inbox (up to about 1000 checked). */
+    private static List<Txn> fromSms(Context c) {
         List<Txn> out = new ArrayList<>();
         if (!Sms.canRead(c)) return out;
         String where = "type=1 AND (body LIKE '%credit%' OR body LIKE '%debit%' OR body LIKE '%spent%' OR body LIKE '%withdraw%'"
@@ -170,7 +200,6 @@ final class Txn {
                     out.add(t);
                 }
             }
-            java.util.Collections.sort(out, (a, b) -> Long.compare(b.date, a.date));
         } catch (Exception ignored) { }
         return out;
     }
