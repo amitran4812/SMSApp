@@ -1,6 +1,6 @@
 {
-  "version": "3.3",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.3.apk",
-  "size": 148124,
-  "notes": "Add cash or offline payments yourself: open Transactions and tap Add transaction. Enter the amount, who it was paid to or received from, date, how it was paid, category and note. Your entries count in the month totals, search and CSV, and you can edit or delete them. The app warns you if a bank message already shows the same payment."
+  "version": "3.4",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.4.apk",
+  "size": 148880,
+  "notes": "Transactions search: the keyboard stays open while you type and you can clear the whole search. Auto-forward: each Pluxee message now gets two chances to be forwarded (still sent only once), and you get a notification if one could not be sent. Also includes 3.3: add cash or offline payments yourself."
 }

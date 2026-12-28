@@ -19,35 +19,20 @@ public class SmsReceiver extends BroadcastReceiver {
 
         // Long SMS arrive in several parts: join them per sender.
         Map<String, StringBuilder> bySender = new LinkedHashMap<>();
+        Map<String, Long> sentAt = new LinkedHashMap<>();
         for (SmsMessage m : msgs) {
             if (m == null) continue;
             String from = m.getDisplayOriginatingAddress();
             if (from == null) from = "";
             StringBuilder sb = bySender.get(from);
-            if (sb == null) { sb = new StringBuilder(); bySender.put(from, sb); }
+            if (sb == null) { sb = new StringBuilder(); bySender.put(from, sb); sentAt.put(from, m.getTimestampMillis()); }
             String body = m.getDisplayMessageBody();
             if (body != null) sb.append(body);
         }
 
-        for (String from : bySender.keySet()) Prefs.rememberSender(context, from);
-        if (!Prefs.enabled(context)) return;
-        String target = Prefs.target(context);
-        if (target.isEmpty()) return;
-
-        String senders = Prefs.senders(context);
-        String keywords = Prefs.keywords(context);
         for (Map.Entry<String, StringBuilder> e : bySender.entrySet()) {
-            String from = e.getKey();
-            String body = e.getValue().toString();
-            // Never forward something that came from the target itself (avoids loops).
-            if (sameNumber(from, target)) continue;
-            if (!Forwarder.matches(from, body, senders, keywords)) continue;
-            try {
-                Forwarder.send(context, target, "[" + from + "] " + body, from);
-                Prefs.log(context, "Forwarding from " + from + " to " + target);
-            } catch (Exception ex) {
-                Prefs.log(context, "FAILED from " + from + ": " + ex.getMessage());
-            }
+            Prefs.rememberSender(context, e.getKey());
+            Forwarder.onIncoming(context, e.getKey(), e.getValue().toString(), sentAt.get(e.getKey()), true);
         }
     }
 
