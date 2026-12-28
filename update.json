@@ -1,6 +1,6 @@
 {
-  "version": "3.2",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.2.apk",
-  "size": 142568,
-  "notes": "Fixes overlapping in Transactions: the list now moves below the month summary in the same frame it appears, so rows no longer slide under it when you switch tabs or change month/filter. The big title no longer bounces when a short list can't scroll far enough to close it."
+  "version": "3.3",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.3.apk",
+  "size": 148124,
+  "notes": "Add cash or offline payments yourself: open Transactions and tap Add transaction. Enter the amount, who it was paid to or received from, date, how it was paid, category and note. Your entries count in the month totals, search and CSV, and you can edit or delete them. The app warns you if a bank message already shows the same payment."
 }

@@ -189,7 +189,10 @@ public class MainActivity extends BaseActivity {
             fab.setBackground(Ui.rounded(Ui.PRIMARY, Ui.dp(this, 28)));
             fab.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 20), 0);
             fab.setElevation(Ui.dp(this, 6));
-            fab.setOnClickListener(v -> startActivity(new Intent(this, NewConversationActivity.class)));
+            fab.setOnClickListener(v -> {
+                if (tab == TAB_TXN) editManualTxn(null);
+                else startActivity(new Intent(this, NewConversationActivity.class));
+            });
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 56),
                     Gravity.BOTTOM | Gravity.END);
             lp.setMargins(0, 0, pad, pad);
@@ -291,7 +294,9 @@ public class MainActivity extends BaseActivity {
             View cell = tabCells[t];
             if (cell != null && tabScroll != null) tabScroll.post(() ->
                     tabScroll.smoothScrollTo(Math.max(0, cell.getLeft() - (tabScroll.getWidth() - cell.getWidth()) / 2), 0));
-            fab.setVisibility(t == TAB_CHATS ? View.VISIBLE : View.GONE);
+            fab.setVisibility(t == TAB_CHATS || t == TAB_TXN ? View.VISIBLE : View.GONE);
+            fab.setText(t(t == TAB_TXN ? "+  Add transaction" : "+  Start chat"));
+            fab.setBackground(Ui.rounded(tabColor(t), Ui.dp(this, 28)));
         }
         list.setAdapter(archivedMode || t == TAB_CHATS ? threadAdapter : t == TAB_OTP ? otpAdapter : t == TAB_SPAM ? spamAdapter : txnAdapter);
         updateEmptyText();
@@ -1018,7 +1023,8 @@ public class MainActivity extends BaseActivity {
         }
         txnPanel.addView(chips);
         txnAdapter.notifyDataSetChanged();
-        emptyView.setText(txns.isEmpty() ? t("No bank credit or debit messages found yet.") : "No transactions here");
+        emptyView.setText((txns.isEmpty() ? t("No bank credit or debit messages found yet.") : t("No transactions here"))
+                + "\n\n" + t("Paid in cash or offline? Tap Add transaction."));
         updateListTop();
     }
 
@@ -1050,6 +1056,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private void showTxn(Txn x) {
+        if (x.manual) { showManualTxn(x); return; }
         StringBuilder sb = new StringBuilder();
         sb.append(x.credit ? t("Credited") : t("Debited")).append(' ').append(Txn.money(x.amount)).append('\n');
         if (!x.party.isEmpty()) sb.append(x.credit ? "From: " : "To: ").append(x.party).append('\n');
@@ -1079,6 +1086,170 @@ public class MainActivity extends BaseActivity {
                 .setNegativeButton(t("Close"), null).show();
     }
 
+    /** One sideways-scrolling row of choices. picked[0] holds the chosen option; canClear lets a second tap unpick it. */
+    private View chipRow(String[] options, String[] picked, boolean canClear) {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = new LinearLayout(this);
+        List<TextView> chipViews = new ArrayList<>();
+        Runnable paint = () -> {
+            for (TextView c : chipViews) {
+                boolean on = c.getTag().equals(picked[0]);
+                c.setTextColor(on ? 0xFFFFFFFF : Ui.text(this));
+                c.setBackground(Ui.rounded(on ? Ui.TXN_ACCENT : Ui.surface(this), Ui.dp(this, 16)));
+            }
+        };
+        for (String o : options) {
+            TextView c = new TextView(this);
+            c.setText(t(o));
+            c.setTag(o);
+            c.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+            c.setOnClickListener(v -> { picked[0] = canClear && o.equals(picked[0]) ? "" : o; paint.run(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
+            chips.addView(c, lp);
+            chipViews.add(c);
+        }
+        paint.run();
+        hs.addView(chips);
+        return hs;
+    }
+
+    private TextView formLabel(String s) {
+        TextView l = new TextView(this);
+        l.setText(s);
+        l.setTextSize(13);
+        l.setTextColor(Ui.subtext(this));
+        l.setPadding(0, Ui.dp(this, 8), 0, 0);
+        return l;
+    }
+
+    private EditText formField(String hint, String value, int inputType) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setInputType(inputType);
+        e.setText(value);
+        e.setTextColor(Ui.text(this));
+        e.setHintTextColor(Ui.subtext(this));
+        return e;
+    }
+
+    /** Form for a cash or offline payment that has no bank SMS. old = the manual entry to change, or null to add one. */
+    private void editManualTxn(Txn old) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 8), p, Ui.dp(this, 8));
+        String[] type = {old != null && old.credit ? "Received" : "Spent"};
+        box.addView(chipRow(new String[]{"Spent", "Received"}, type, false));
+        int text = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        EditText amount = formField(t("Amount") + " (₹)", old == null ? "" : old.amountText,
+                android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        amount.setTextSize(24);
+        box.addView(amount);
+        EditText party = formField(t("Paid to / received from"), old == null ? "" : old.party, text);
+        box.addView(party);
+
+        box.addView(formLabel(t("Date and time")));
+        java.util.Calendar when = java.util.Calendar.getInstance();
+        if (old != null) when.setTimeInMillis(old.date);
+        TextView date = new TextView(this);
+        date.setTextSize(16);
+        date.setTextColor(Ui.TXN_ACCENT);
+        date.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        date.setText("📅  " + Ui.fullTime(this, when.getTimeInMillis()));
+        date.setOnClickListener(v -> pickPastTime(when, () -> date.setText("📅  " + Ui.fullTime(this, when.getTimeInMillis()))));
+        box.addView(date);
+
+        box.addView(formLabel(t("Paid by")));
+        String[] mode = {old == null ? Txn.MODES[0] : old.bank};
+        box.addView(chipRow(Txn.MODES, mode, false));
+        box.addView(formLabel(t("Category")));
+        String[] category = {old == null ? "" : old.category};
+        box.addView(chipRow(Txn.CATEGORIES, category, true));
+        EditText note = formField(t("Note (optional)"), old == null ? "" : old.note, text);
+        box.addView(note);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(box);
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(old == null ? t("Add transaction") : t("Edit transaction"))
+                .setView(scroll)
+                .setPositiveButton(t("Save"), null) // set below, so a missing amount doesn't close the form
+                .setNegativeButton(t("Cancel"), null).create();
+        d.setCanceledOnTouchOutside(false);
+        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | (old == null ? android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE : 0));
+        d.show();
+        amount.requestFocus();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            Txn x = new Txn();
+            x.manual = true;
+            x.smsId = old == null ? 0 : old.smsId;
+            x.credit = type[0].equals("Received");
+            x.amount = Txn.typedAmount(amount.getText().toString());
+            x.party = party.getText().toString().trim();
+            x.bank = mode[0];
+            x.date = when.getTimeInMillis();
+            x.category = category[0];
+            x.note = note.getText().toString().trim();
+            if (x.amount <= 0) { amount.setError(t("Enter an amount")); amount.requestFocus(); return; }
+            Runnable save = () -> { saveManualTxn(x); d.dismiss(); };
+            Txn sms = old == null ? Txn.sameFromSms(txns, x) : null;
+            if (sms == null) { save.run(); return; }
+            new AlertDialog.Builder(this).setTitle(t("Already in your list?"))
+                    .setMessage("A bank message already shows " + (sms.credit ? "+ " : "− ") + Txn.money(sms.amount)
+                            + (sms.party.isEmpty() ? "" : ", " + sms.party) + ", " + Ui.fullTime(this, sms.date)
+                            + ".\n\nIf it's the same payment, adding it again will count it twice.")
+                    .setPositiveButton(t("Add anyway"), (dd, w) -> save.run())
+                    .setNegativeButton(t("Cancel"), null).show();
+        });
+    }
+
+    /** Date, then time. Nothing later than now, because the payment has already happened. */
+    private void pickPastTime(java.util.Calendar when, Runnable changed) {
+        android.app.DatePickerDialog dp = new android.app.DatePickerDialog(this, (v, y, m, day) ->
+                new android.app.TimePickerDialog(this, (tv, h, min) -> {
+                    when.set(y, m, day, h, min, 0);
+                    if (when.getTimeInMillis() > System.currentTimeMillis()) when.setTimeInMillis(System.currentTimeMillis());
+                    changed.run();
+                }, when.get(java.util.Calendar.HOUR_OF_DAY), when.get(java.util.Calendar.MINUTE),
+                        android.text.format.DateFormat.is24HourFormat(this)).show(),
+                when.get(java.util.Calendar.YEAR), when.get(java.util.Calendar.MONTH), when.get(java.util.Calendar.DAY_OF_MONTH));
+        dp.getDatePicker().setMaxDate(System.currentTimeMillis());
+        dp.show();
+    }
+
+    /** Saves, then shows the month the entry belongs to with nothing filtering it out. */
+    private void saveManualTxn(Txn x) {
+        Store.get(this).saveManualTxn(x);
+        java.util.Calendar now = java.util.Calendar.getInstance(), then = java.util.Calendar.getInstance();
+        then.setTimeInMillis(x.date);
+        txnMonth = Math.min(0, (then.get(java.util.Calendar.YEAR) - now.get(java.util.Calendar.YEAR)) * 12
+                + then.get(java.util.Calendar.MONTH) - now.get(java.util.Calendar.MONTH));
+        if (txnFilter != 0 && x.credit != (txnFilter == 1)) txnFilter = 0;
+        if (txnSearch != null && !txnQuery.isEmpty()) txnSearch.setText("");
+        reload();
+    }
+
+    private void showManualTxn(Txn x) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(x.credit ? t("Received") : t("Spent")).append(' ').append(Txn.money(x.amount)).append('\n');
+        if (!x.party.isEmpty()) sb.append(x.credit ? "From: " : "To: ").append(x.party).append('\n');
+        sb.append(t("Paid by")).append(": ").append(t(x.bank)).append('\n');
+        sb.append("Date: ").append(Ui.fullTime(this, x.date)).append('\n');
+        if (!x.category.isEmpty()) sb.append(t("Category")).append(": ").append(x.category).append('\n');
+        if (!x.note.isEmpty()) sb.append("Note: ").append(x.note).append('\n');
+        new AlertDialog.Builder(this).setTitle(t("Added by you"))
+                .setMessage(sb.toString().trim())
+                .setPositiveButton(t("Edit"), (d, w) -> editManualTxn(x))
+                .setNeutralButton(t("Delete"), (d, w) -> {
+                    Store.get(this).deleteManualTxn(x.smsId);
+                    reload();
+                    undoBar.show(t("Transaction deleted"), null, () -> { Store.get(this).saveManualTxn(x); reload(); });
+                })
+                .setNegativeButton(t("Close"), null).show();
+    }
+
     /** Your own note and category for a transaction (e.g. "Investment", "Mom's medicine"). Goes into the CSV. */
     private void editNote(Txn x) {
         LinearLayout box = new LinearLayout(this);
@@ -1090,30 +1261,7 @@ public class MainActivity extends BaseActivity {
         cl.setTextColor(Ui.subtext(this));
         box.addView(cl);
         String[] picked = {x.category};
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = new LinearLayout(this);
-        List<TextView> chipViews = new ArrayList<>();
-        Runnable paint = () -> {
-            for (TextView c : chipViews) {
-                boolean on = c.getText().toString().equals(picked[0]);
-                c.setTextColor(on ? 0xFFFFFFFF : Ui.text(this));
-                c.setBackground(Ui.rounded(on ? Ui.TXN_ACCENT : Ui.surface(this), Ui.dp(this, 16)));
-            }
-        };
-        for (String cat : Txn.CATEGORIES) {
-            TextView c = new TextView(this);
-            c.setText(cat);
-            c.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-            c.setOnClickListener(v -> { picked[0] = cat.equals(picked[0]) ? "" : cat; paint.run(); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(0, Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
-            chips.addView(c, lp);
-            chipViews.add(c);
-        }
-        paint.run();
-        hs.addView(chips);
-        box.addView(hs);
+        box.addView(chipRow(Txn.CATEGORIES, picked, true));
         EditText note = new EditText(this);
         note.setHint("Note, e.g. SIP investment, groceries, gift for Mom");
         note.setText(x.note);
@@ -1189,7 +1337,7 @@ public class MainActivity extends BaseActivity {
                     .append(csv(x.bank)).append(',')
                     .append(csv(x.account.replace("••", "XX"))).append(',')
                     .append(csv(x.balance.replace(",", ""))).append(',')
-                    .append(csv(x.corrected ? "Yes" : "")).append(',').append(csv(x.body)).append('\n');
+                    .append(csv(x.corrected ? "Yes" : "")).append(',').append(csv(x.manual ? "Added manually" : x.body)).append('\n');
         }
         return sb.toString();
     }
@@ -1295,7 +1443,7 @@ public class MainActivity extends BaseActivity {
             mid.addView(title);
             TextView sub = new TextView(c);
             sub.setText(x.bank + (x.account.isEmpty() ? "" : " " + x.account) + "  ·  " + Ui.shortTime(c, x.date)
-                    + (x.corrected ? "  ·  ✎ corrected" : ""));
+                    + (x.corrected ? "  ·  ✎ corrected" : x.manual ? "  ·  ✎ " + t("added by you") : ""));
             if (!x.category.isEmpty() || !x.note.isEmpty()) {
                 TextView nt = new TextView(c);
                 nt.setText((x.category.isEmpty() ? "" : "🏷 " + x.category + (x.note.isEmpty() ? "" : "  ·  ")) + x.note);

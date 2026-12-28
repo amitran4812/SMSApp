@@ -7,8 +7,8 @@ android {
         applicationId 'com.amit.otpforwarder'
         minSdk 24
         targetSdk 35
-        versionCode 14
-        versionName '3.2'
+        versionCode 15
+        versionName '3.3'
     }
     signingConfigs {
         // Fixed key so future versions install over this one without uninstalling.
