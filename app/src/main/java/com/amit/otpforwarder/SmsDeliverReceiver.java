@@ -14,7 +14,8 @@ import java.util.Map;
 /**
  * Every incoming SMS arrives here once this is the default SMS app. It is saved to the phone's
  * message database, sorted into Conversations or OTP, and a notification is shown.
- * (Auto-forwarding is handled separately by SmsReceiver so it also works when not default.)
+ * Auto-forwarding is tried here first, before anything else, and again by SmsReceiver, which also covers
+ * the case where this is not the default app. Forwarder makes sure each message is sent only once.
  */
 public class SmsDeliverReceiver extends BroadcastReceiver {
     @Override
@@ -37,8 +38,20 @@ public class SmsDeliverReceiver extends BroadcastReceiver {
         PendingResult pr = goAsync();
         new Thread(() -> {
             try {
-                for (Map.Entry<String, StringBuilder> e : bySender.entrySet()) handle(c, e.getKey(), e.getValue().toString(), sentAt.get(e.getKey()), sub);
+                for (Map.Entry<String, StringBuilder> e : bySender.entrySet()) {
+                    Forwarder.onIncoming(c, e.getKey(), e.getValue().toString(), sentAt.get(e.getKey()), false);
+                }
+                for (Map.Entry<String, StringBuilder> e : bySender.entrySet()) {
+                    // An error with one message must not crash the app: SmsReceiver runs right after this.
+                    try {
+                        handle(c, e.getKey(), e.getValue().toString(), sentAt.get(e.getKey()), sub);
+                    } catch (Exception ex) {
+                        Prefs.log(c, "Error handling message from " + e.getKey() + ": " + ex);
+                    }
+                }
                 CleanupJob.cleanup(c);
+            } catch (Exception ex) {
+                Prefs.log(c, "Error handling incoming message: " + ex);
             } finally {
                 pr.finish();
             }

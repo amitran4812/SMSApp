@@ -915,6 +915,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private EditText txnSearch;
+    private LinearLayout txnSummary, txnChips; // rebuilt on every change; txnSearch between them stays put
 
     /** Month switcher, totals, top spends, search box and filter chips above the transaction list. */
     private void buildTxnPanel() {
@@ -936,9 +937,21 @@ public class MainActivity extends BaseActivity {
                     buildTxnPanel();
                 }
             });
+            // The search box is added once and never removed: taking it out of the screen while typing
+            // closes the keyboard and cuts off the current edit.
+            txnSummary = new LinearLayout(c);
+            txnSummary.setOrientation(LinearLayout.VERTICAL);
+            txnChips = new LinearLayout(c);
+            txnChips.setPadding(0, Ui.dp(c, 8), 0, 0);
+            txnPanel.setPadding(Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 12), Ui.dp(c, 4));
+            txnPanel.addView(txnSummary);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.setMargins(0, Ui.dp(c, 8), 0, 0);
+            txnPanel.addView(txnSearch, slp);
+            txnPanel.addView(txnChips);
         }
-        txnPanel.removeAllViews();
-        txnPanel.setPadding(Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 12), Ui.dp(c, 4));
+        txnSummary.removeAllViews();
+        txnChips.removeAllViews();
         long[] r = monthRange();
 
         LinearLayout card = new LinearLayout(c);
@@ -997,15 +1010,8 @@ public class MainActivity extends BaseActivity {
             tv.setPadding(0, Ui.dp(c, 6), 0, 0);
             card.addView(tv);
         }
-        txnPanel.addView(card);
+        txnSummary.addView(card);
 
-        if (txnSearch.getParent() != null) ((ViewGroup) txnSearch.getParent()).removeView(txnSearch);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.setMargins(0, Ui.dp(c, 8), 0, 0);
-        txnPanel.addView(txnSearch, slp);
-
-        LinearLayout chips = new LinearLayout(c);
-        chips.setPadding(0, Ui.dp(c, 8), 0, 0);
         String[] names = {t("All"), t("Credited"), t("Debited")};
         for (int i = 0; i < 3; i++) {
             int which = i;
@@ -1019,9 +1025,8 @@ public class MainActivity extends BaseActivity {
             chip.setOnClickListener(v -> { txnFilter = which; buildTxnPanel(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMargins(0, 0, Ui.dp(c, 8), 0);
-            chips.addView(chip, lp);
+            txnChips.addView(chip, lp);
         }
-        txnPanel.addView(chips);
         txnAdapter.notifyDataSetChanged();
         emptyView.setText((txns.isEmpty() ? t("No bank credit or debit messages found yet.") : t("No transactions here"))
                 + "\n\n" + t("Paid in cash or offline? Tap Add transaction."));

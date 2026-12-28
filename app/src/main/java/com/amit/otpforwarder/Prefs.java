@@ -70,5 +70,26 @@ final class Prefs {
         return out;
     }
 
+    private static final String KEY_FORWARDED = "forwarded_keys";
+
+    /** Marks a message as forwarded. Returns false if it already was. Remembers the last 50 messages. */
+    static synchronized boolean claimForward(Context c, String key) {
+        List<String> list = new ArrayList<>();
+        list.add(key);
+        for (String s : get(c).getString(KEY_FORWARDED, "").split("\n")) {
+            if (s.equals(key)) return false;
+            if (!s.isEmpty() && list.size() < 50) list.add(s);
+        }
+        get(c).edit().putString(KEY_FORWARDED, String.join("\n", list)).commit();
+        return true;
+    }
+
+    /** Undoes claimForward after a failed send, so the message can be tried again. */
+    static synchronized void releaseForward(Context c, String key) {
+        List<String> list = new ArrayList<>();
+        for (String s : get(c).getString(KEY_FORWARDED, "").split("\n")) if (!s.isEmpty() && !s.equals(key)) list.add(s);
+        get(c).edit().putString(KEY_FORWARDED, String.join("\n", list)).commit();
+    }
+
     static String log(Context c) { return get(c).getString(KEY_LOG, ""); }
 }

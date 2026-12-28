@@ -35,6 +35,30 @@ final class Forwarder {
         return false;
     }
 
+    /**
+     * Forwards one incoming message if it matches. Android announces each SMS up to twice (SMS_DELIVER to the
+     * default SMS app, then SMS_RECEIVED), and both call this, so one missed or failed attempt is covered by the
+     * other. Each message is still forwarded only once. Read/unread state plays no part.
+     */
+    static void onIncoming(Context c, String from, String body, long sentAt, boolean lastChance) {
+        if (!Prefs.enabled(c)) return;
+        String target = Prefs.target(c);
+        if (target.isEmpty()) return;
+        // Never forward something that came from the target itself (avoids loops).
+        if (SmsReceiver.sameNumber(from, target)) return;
+        if (!matches(from, body, Prefs.senders(c), Prefs.keywords(c))) return;
+        String key = sentAt + ":" + (from + "\n" + body).hashCode();
+        if (!Prefs.claimForward(c, key)) return; // the other broadcast already forwarded it
+        try {
+            send(c, target, "[" + from + "] " + body, from);
+            Prefs.log(c, "Forwarding from " + from + " to " + target);
+        } catch (Exception ex) {
+            Prefs.releaseForward(c, key);
+            Prefs.log(c, "FAILED from " + from + ": " + ex.getMessage());
+            if (lastChance) Notifier.forwardFailed(c, from);
+        }
+    }
+
     static void send(Context c, String target, String text, String label) {
         // Forwarding happens on its own, so it can't ask: it uses the SIM chosen in Auto-forward settings.
         int fs = Prefs.get(c).getInt("forward_sim", -1);

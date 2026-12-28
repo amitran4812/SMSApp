@@ -149,6 +149,19 @@ final class Notifier {
         c.getSystemService(NotificationManager.class).notify("fail", 1, n);
     }
 
+    /** Tells you when an auto-forward did not go out, instead of only noting it in the activity log. */
+    static void forwardFailed(Context c, String from) {
+        if (!allowed(c)) return;
+        channels(c);
+        Intent open = new Intent(c, ForwardSettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Notification n = builder(c, CH_ALERT)
+                .setContentTitle("Not forwarded")
+                .setContentText("A message from " + Contacts.name(c, from) + " could not be forwarded. Tap to see why.")
+                .setContentIntent(PendingIntent.getActivity(c, 4, open, flags(false)))
+                .build();
+        c.getSystemService(NotificationManager.class).notify("fail", 2, n);
+    }
+
     static void cancel(Context c, long threadId) {
         c.getSystemService(NotificationManager.class).cancel(TAG_THREAD, (int) threadId);
         for (Store.OtpRow r : Store.get(c).otps("thread_id=?", new String[]{"" + threadId})) cancelOtp(c, r.smsId);
