@@ -111,7 +111,6 @@ final class L {
         hi("Top spends", "सबसे ज़्यादा खर्च");
         hi("Search amount, name or bank", "राशि, नाम या बैंक खोजें");
         hi("Open conversation", "बातचीत खोलें");
-        hi("+  Add transaction", "+  लेन-देन जोड़ें");
         hi("Add transaction", "लेन-देन जोड़ें");
         hi("Edit transaction", "लेन-देन बदलें");
         hi("Transaction deleted", "लेन-देन हटाया गया");
@@ -135,7 +134,7 @@ final class L {
         hi("Already in your list?", "पहले से सूची में है?");
         hi("Add anyway", "फिर भी जोड़ें");
         hi("No transactions here", "यहाँ कोई लेन-देन नहीं");
-        hi("Paid in cash or offline? Tap Add transaction.", "नकद या ऑफ़लाइन भुगतान किया? लेन-देन जोड़ें पर टैप करें।");
+        hi("Paid in cash or offline? Tap + to add it.", "नकद या ऑफ़लाइन भुगतान किया? जोड़ने के लिए + पर टैप करें।");
         // Settings
         hi("Language", "भाषा");
         hi("Text size", "टेक्स्ट का आकार");

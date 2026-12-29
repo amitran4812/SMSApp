@@ -1,6 +1,6 @@
 {
-  "version": "3.4",
-  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.4.apk",
-  "size": 148880,
-  "notes": "Transactions search: the keyboard stays open while you type and you can clear the whole search. Auto-forward: each Pluxee message now gets two chances to be forwarded (still sent only once), and you get a notification if one could not be sent. Also includes 3.3: add cash or offline payments yourself."
+  "version": "3.5",
+  "apk": "https://raw.githubusercontent.com/amitran4812/SMSApp/main/releases/SMS-3.5.apk",
+  "size": 149852,
+  "notes": "Auto-forward: if the network refuses a copy, it is tried again up to 2 more times, and Sodexo and Pluxee are both covered even if only one is in your list. Transactions: backspace in search works, searching is faster, and the add button is now a small +."
 }
