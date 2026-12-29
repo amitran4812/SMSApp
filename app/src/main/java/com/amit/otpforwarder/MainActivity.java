@@ -295,8 +295,7 @@ public class MainActivity extends BaseActivity {
             if (cell != null && tabScroll != null) tabScroll.post(() ->
                     tabScroll.smoothScrollTo(Math.max(0, cell.getLeft() - (tabScroll.getWidth() - cell.getWidth()) / 2), 0));
             fab.setVisibility(t == TAB_CHATS || t == TAB_TXN ? View.VISIBLE : View.GONE);
-            fab.setText(t(t == TAB_TXN ? "+  Add transaction" : "+  Start chat"));
-            fab.setBackground(Ui.rounded(tabColor(t), Ui.dp(this, 28)));
+            styleFab(t);
         }
         list.setAdapter(archivedMode || t == TAB_CHATS ? threadAdapter : t == TAB_OTP ? otpAdapter : t == TAB_SPAM ? spamAdapter : txnAdapter);
         updateEmptyText();
@@ -304,6 +303,26 @@ public class MainActivity extends BaseActivity {
         updateListTop();
         if (topStack != null) topStack.setTranslationY(0);
         applyCollapse();
+    }
+
+    /** Conversations: wide "+  Start chat" button. Transactions: just a small round "+". */
+    private void styleFab(int which) {
+        boolean plus = which == TAB_TXN;
+        int h = Ui.dp(this, plus ? 48 : 56);
+        fab.setText(plus ? "+" : t("+  Start chat"));
+        fab.setContentDescription(plus ? t("Add transaction") : null);
+        fab.setTextSize(plus ? 26 : 14);
+        fab.setTypeface(null, plus ? Typeface.NORMAL : Typeface.BOLD);
+        fab.setIncludeFontPadding(!plus);
+        fab.setMinWidth(plus ? 0 : Ui.dp(this, 88));
+        fab.setMinimumWidth(plus ? 0 : Ui.dp(this, 88));
+        int side = plus ? 0 : Ui.dp(this, 20);
+        fab.setPadding(side, 0, side, 0);
+        fab.setBackground(Ui.rounded(tabColor(which), h / 2));
+        ViewGroup.LayoutParams lp = fab.getLayoutParams();
+        lp.width = plus ? h : ViewGroup.LayoutParams.WRAP_CONTENT;
+        lp.height = h;
+        fab.setLayoutParams(lp);
     }
 
     /** Selected tab = filled pill in its colour; others = soft grey pill. */
@@ -903,6 +922,9 @@ public class MainActivity extends BaseActivity {
 
     /** Transactions in the chosen month (or all months while searching), filtered by All / Credited / Debited. */
     private List<Txn> filteredTxns() {
+        // The list asks for this many times per redraw, so the result is kept until the data or search changes
+        // (TxnAdapter.notifyDataSetChanged). Searching every message each time made typing and deleting lag.
+        if (txnShown != null) return txnShown;
         long[] r = monthRange();
         List<Txn> out = new ArrayList<>();
         for (Txn x : txns) {
@@ -911,9 +933,11 @@ public class MainActivity extends BaseActivity {
             if (txnFilter != 0 && x.credit != (txnFilter == 1)) continue;
             out.add(x);
         }
+        txnShown = out;
         return out;
     }
 
+    private List<Txn> txnShown;
     private EditText txnSearch;
     private LinearLayout txnSummary, txnChips; // rebuilt on every change; txnSearch between them stays put
 
@@ -1029,7 +1053,7 @@ public class MainActivity extends BaseActivity {
         }
         txnAdapter.notifyDataSetChanged();
         emptyView.setText((txns.isEmpty() ? t("No bank credit or debit messages found yet.") : t("No transactions here"))
-                + "\n\n" + t("Paid in cash or offline? Tap Add transaction."));
+                + "\n\n" + t("Paid in cash or offline? Tap + to add it."));
         updateListTop();
     }
 
@@ -1416,6 +1440,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private class TxnAdapter extends BaseAdapter {
+        @Override public void notifyDataSetChanged() { txnShown = null; super.notifyDataSetChanged(); }
         @Override public int getCount() { return filteredTxns().size(); }
         @Override public Object getItem(int i) { return i; }
         @Override public long getItemId(int i) { return i; }

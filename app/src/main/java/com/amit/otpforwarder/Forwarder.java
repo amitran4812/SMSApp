@@ -22,6 +22,9 @@ final class Forwarder {
         List<String> senders = Prefs.tokens(senderFilters);
         List<String> keywords = Prefs.tokens(keywordFilters);
         if (senders.isEmpty()) return false;
+        // Sodexo was renamed Pluxee and both names are still in use, so either one covers both.
+        if (senders.contains("PLUXEE") && !senders.contains("SODEXO")) senders.add("SODEXO");
+        else if (senders.contains("SODEXO") && !senders.contains("PLUXEE")) senders.add("PLUXEE");
 
         boolean senderOk = false;
         for (String f : senders) {
@@ -31,6 +34,8 @@ final class Forwarder {
         if (keywords.isEmpty()) return true;
         for (String k : keywords) {
             if (b.contains(k)) return true;
+            // "OTP" also covers codes worded differently, e.g. "one time password" or "verification code".
+            if (k.equals("OTP") && Otp.isOtp(body)) return true;
         }
         return false;
     }
@@ -59,7 +64,16 @@ final class Forwarder {
         }
     }
 
+    /** How many times one copy is tried in total, and the wait before each retry. */
+    static final int MAX_TRIES = 3;
+    static final long[] RETRY_WAIT_MS = {5_000, 15_000};
+
     static void send(Context c, String target, String text, String label) {
+        send(c, target, text, label, 1);
+    }
+
+    static void send(Context c, String target, String text, String label, int attempt) {
+        String batch = Long.toString(System.nanoTime());
         // Forwarding happens on its own, so it can't ask: it uses the SIM chosen in Auto-forward settings.
         int fs = Prefs.get(c).getInt("forward_sim", -1);
         SmsManager sms = Sender.manager(c, Sender.resolveSim(c, Sender.simExists(c, fs) ? fs : -1, -1));
@@ -68,7 +82,11 @@ final class Forwarder {
         for (int i = 0; i < parts.size(); i++) {
             Intent i2 = new Intent(c, SentReceiver.class)
                     .putExtra(SentReceiver.EXTRA_LABEL, label)
-                    .putExtra(SentReceiver.EXTRA_PART, i);
+                    .putExtra(SentReceiver.EXTRA_PART, i)
+                    .putExtra(SentReceiver.EXTRA_TARGET, target)
+                    .putExtra(SentReceiver.EXTRA_TEXT, text)
+                    .putExtra(SentReceiver.EXTRA_ATTEMPT, attempt)
+                    .putExtra(SentReceiver.EXTRA_BATCH, batch);
             sentIntents.add(PendingIntent.getBroadcast(c, (int) System.nanoTime() + i, i2,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         }
